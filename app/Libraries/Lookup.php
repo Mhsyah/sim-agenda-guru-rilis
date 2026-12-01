@@ -22,6 +22,31 @@ final class Lookup
     }
 
     /**
+     * Jam pelajaran dari Struktur Jam (tahun aktif) untuk tombol cepat pada input jam: [{n, s, e}] unik per nomor jam.
+     *
+     * @return list<array{n: int, s: string, e: string}>
+     */
+    public static function lessonSlots(): array
+    {
+        $key = __FUNCTION__ . '|' . (int) Period::yearId();
+        if (array_key_exists($key, self::$memo)) {
+            return self::$memo[$key];
+        }
+        $out = [];
+        try {
+            foreach (db_connect()->table('time_slots')->select('lesson_no, start_time, end_time')->where('academic_year_id', (int) Period::yearId())
+                ->where('kind', 'pelajaran')->where('lesson_no IS NOT NULL', null, false)->orderBy('lesson_no', 'ASC')->orderBy('start_time', 'ASC')->get()->getResultArray() as $r) {
+                $n = (int) $r['lesson_no'];
+                $out[$n] ??= ['n' => $n, 's' => substr((string) $r['start_time'], 0, 5), 'e' => substr((string) $r['end_time'], 0, 5)];
+            }
+        } catch (\Throwable $e) {
+            $out = [];
+        }
+
+        return self::$memo[$key] = array_values($out);
+    }
+
+    /**
      * Mapel yang diajarkan guru yang sedang login (diatur admin di Guru & Pengguna atau guru di Profil Saya).
      * Admin, atau guru yang belum punya pembagian mapel, tetap melihat semua mapel agar tidak terkunci.
      */

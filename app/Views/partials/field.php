@@ -75,6 +75,7 @@ $span    = ($f['span'] ?? '') === 'full' || in_array($type, ['textarea', 'checkb
             <input class="input" type="<?= esc($type, 'attr') ?>" value="<?= esc((string) $value, 'attr') ?>" <?= $common ?>
                 <?= isset($f['placeholder']) ? 'placeholder="' . esc($f['placeholder'], 'attr') . '"' : '' ?>
                 <?= $type === 'number' && ! isset($f['attrs']['step']) ? 'step="any"' : '' ?>
+                <?= $type === 'time' ? 'data-slots="' . esc(json_encode(\App\Libraries\Lookup::lessonSlots()), 'attr') . '"' : '' ?>
                 <?= in_array($type, ['text', 'email'], true) ? 'autocomplete="off"' : '' ?>>
         <?php endif ?>
         <?php if (! empty($f['help'])): ?><p class="help" id="<?= $id ?>-help"><?= esc($f['help']) ?></p><?php endif ?>

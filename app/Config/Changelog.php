@@ -11,6 +11,14 @@ class Changelog
     /** @var list<array{version: string, date: string, notes: list<string>}> */
     public static array $releases = [
         [
+            'version' => '0.4.4',
+            'date'    => '2026-12-01',
+            'notes'   => [
+                'Input jam selalu 24 jam di desktop dengan tampilan baru: bisa diketik (1445 jadi 14:45) atau dipilih dari panel Jam, Menit, dan tombol cepat jam pelajaran.',
+                'Kalender & Agenda: kartu Status agenda ringkas (persentase, bilah progres, 4 angka status) dan Daftar kegiatan lebih padat.',
+            ],
+        ],
+        [
             'version' => '0.4.3',
             'date'    => '2026-11-25',
             'notes'   => [

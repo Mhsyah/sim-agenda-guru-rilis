@@ -144,25 +144,27 @@ $agInfo = [
 
 </div>
 
-<div class="grid gap-4">
+<div class="cal-side">
 <?php if (! $canEdit): ?>
-    <section class="card p-4 sm:p-5" aria-labelledby="ag-st-title">
-        <div class="mb-3 flex items-baseline justify-between gap-2">
-            <h2 id="ag-st-title" class="text-[0.95rem] font-semibold tracking-tight">Status agenda</h2>
-            <span class="text-xs text-muted"><?= esc($monthLabel) ?></span>
+    <section class="card ag-card" aria-labelledby="ag-st-title">
+        <div class="ag-card-head">
+            <h2 id="ag-st-title">Status agenda</h2>
+            <span><?= esc($monthLabel) ?></span>
+        </div>
+        <?php $pct = $jpDue ? (int) round($jpDone / $jpDue * 100) : null; ?>
+        <div class="ag-big">
+            <b class="tabular-nums"><?= $pct === null ? '—' : $pct . '%' ?></b>
+            <span><?= $jpDue ? $jpDone . ' dari ' . $jpDue . ' agenda ditulis s.d. hari ini' : 'Belum ada jadwal yang lewat bulan ini' ?></span>
         </div>
         <?php if ($jpDue): ?>
-            <div class="mb-3">
-                <div class="flex justify-between text-xs"><span class="text-muted">Agenda ditulis s.d. hari ini</span><b class="tabular-nums"><?= $jpDone ?>/<?= $jpDue ?></b></div>
-                <div class="ag-prog" role="progressbar" aria-valuemin="0" aria-valuemax="<?= $jpDue ?>" aria-valuenow="<?= $jpDone ?>"><span style="width: <?= round($jpDone / $jpDue * 100) ?>%"></span></div>
-            </div>
+            <div class="ag-prog<?= $pct >= 80 ? '' : ($pct >= 50 ? ' is-mid' : ' is-low') ?>" role="progressbar" aria-valuemin="0" aria-valuemax="<?= $jpDue ?>" aria-valuenow="<?= $jpDone ?>" aria-label="Agenda ditulis"><span style="width: <?= $pct ?>%"></span></div>
         <?php endif ?>
-        <ul class="ag-legend">
+        <ul class="ag-stats" aria-label="Jumlah hari per status">
             <?php foreach ($agInfo as $cls => [$name, $desc, $sample]): ?>
-                <li>
-                    <span class="cal-ag <?= $cls ?>" aria-hidden="true"><?= icon('pen', 'size-3') ?> <?= $sample ?></span>
-                    <span class="min-w-0 flex-1"><b><?= $name ?></b><small><?= $desc ?></small></span>
-                    <span class="ag-n"><?= $agSum[$cls] ?><small>hari</small></span>
+                <li class="<?= $cls ?>" title="<?= esc($name . ': ' . $desc, 'attr') ?>">
+                    <b class="tabular-nums"><?= $agSum[$cls] ?></b>
+                    <span><?= $name ?></span>
+                    <span class="sr-only"> hari — <?= esc($desc) ?></span>
                 </li>
             <?php endforeach ?>
         </ul>
@@ -191,26 +193,26 @@ $agInfo = [
         <?php endif ?>
     </section>
 <?php endif ?>
-<aside class="card p-4 sm:p-5" aria-labelledby="ev-list-title">
-    <div class="mb-3 flex items-baseline justify-between gap-2">
-        <h2 id="ev-list-title" class="text-[0.95rem] font-semibold tracking-tight">Daftar kegiatan</h2>
-        <span class="text-xs text-muted"><?= esc($monthLabel) ?> · <?= count($events) ?> kegiatan</span>
+<aside class="card ev-card" aria-labelledby="ev-list-title">
+    <div class="ag-card-head">
+        <h2 id="ev-list-title">Daftar kegiatan</h2>
+        <span><?= esc($monthLabel) ?> · <?= count($events) ?></span>
     </div>
     <?php if (! $events): ?>
-        <div class="rounded-xl border border-dashed border-line p-6 text-center text-sm text-muted">Belum ada kegiatan di bulan ini.</div>
+        <div class="rounded-xl border border-dashed border-line p-5 text-center text-sm text-muted">Belum ada kegiatan di bulan ini.</div>
     <?php else: ?>
-        <ul class="ev-list">
-            <?php foreach ($events as $e): [$stLabel, $stTone, $stNote] = $status($e); ?>
-                <li class="ev-item<?= $stLabel === 'Selesai' ? ' is-done' : '' ?>" style="--ev:<?= esc(event_color($e), 'attr') ?>">
+        <ul class="ev-list ev-compact">
+            <?php foreach ($events as $e): [$stLabel, $stTone, $stNote] = $status($e); $multi = $e['end_date'] !== $e['start_date']; ?>
+                <li class="ev-row<?= $stLabel === 'Selesai' ? ' is-done' : '' ?>" style="--ev:<?= esc(event_color($e), 'attr') ?>">
+                    <span class="ev-day" aria-hidden="true"><b><?= (int) substr($e['start_date'], 8, 2) ?></b><small><?= id_months(true)[(int) substr($e['start_date'], 5, 2)] ?></small></span>
                     <div class="min-w-0 flex-1">
-                        <p class="ev-title"><?= esc($e['title']) ?></p>
-                        <p class="ev-date"><?= icon('calendar', 'size-3.5') ?> <?= fmt_date($e['start_date'], false, true) ?><?= $e['end_date'] !== $e['start_date'] ? ' – ' . fmt_date($e['end_date']) . ' · ' . $days($e) . ' hari' : '' ?></p>
-                        <p class="mt-1.5 flex flex-wrap items-center gap-1.5">
-                            <span class="cal-chip" style="--ev:<?= esc(event_color($e), 'attr') ?>"><?= esc(event_types()[$e['event_type']] ?? $e['event_type']) ?></span>
-                            <span class="badge badge-<?= $stTone ?>"><?= $stLabel ?></span>
-                            <?php if ($stNote): ?><span class="text-xs text-muted"><?= esc($stNote) ?></span><?php endif ?>
+                        <p class="ev-name" title="<?= esc($e['title'], 'attr') ?>"><?= esc($e['title']) ?></p>
+                        <p class="ev-meta">
+                            <span class="sr-only"><?= fmt_date($e['start_date'], false, true) ?> · </span>
+                            <span class="ev-type"><?= esc(event_types()[$e['event_type']] ?? $e['event_type']) ?></span>
+                            <?php if ($multi): ?><span><?= $days($e) ?> hari</span><?php endif ?>
+                            <span class="ev-st is-<?= $stTone ?>" title="<?= esc($stNote ?? '', 'attr') ?>"><?= $stLabel ?><?= $stNote && $stLabel !== 'Selesai' ? ' · ' . esc($stNote) : '' ?></span>
                         </p>
-                        <?php if (! empty($e['notes'])): ?><p class="mt-1 text-xs text-muted"><?= excerpt($e['notes'], 90) ?></p><?php endif ?>
                     </div>
                     <?php if ($canEdit): ?><a class="btn btn-ghost btn-sm btn-icon size-8 no-print" href="<?= site_url('calendar/' . $e['id'] . '/edit') ?>" title="Ubah"><?= icon('edit', 'size-4') ?><span class="sr-only">Ubah <?= esc($e['title']) ?></span></a><?php endif ?>
                 </li>
