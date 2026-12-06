@@ -57,7 +57,7 @@ class LearningObjectives extends CrudController
             'description'       => ['label' => 'Rumusan tujuan pembelajaran', 'type' => 'textarea', 'rules' => 'required|max_length[3000]', 'span' => 'full'],
             'semester_id'       => ['label' => 'Semester', 'type' => 'select', 'options' => ($sems = Lookup::semesters()), 'rules' => 'permit_empty|in_list[' . implode(',', array_keys($sems) ?: [0]) . ']', 'empty' => '— Keduanya (Ganjil & Genap) —'],
             'grade_level'       => ['label' => 'Kelas (tingkat)', 'type' => 'select', 'options' => array_combine(range(1, 12), array_map(static fn ($g) => 'Kelas ' . int_to_roman($g) . ' (' . $g . ')', range(1, 12))), 'rules' => 'permit_empty|is_natural_no_zero|less_than_equal_to[13]', 'empty' => '— Semua tingkat —'],
-            'atp_order'         => ['label' => 'Urutan ATP', 'type' => 'number', 'rules' => 'permit_empty|is_natural_no_zero|less_than_equal_to[999]', 'attrs' => ['min' => 1, 'step' => 1], 'help' => 'Urutan dalam Alur Tujuan Pembelajaran (1, 2, 3, …).'],
+            'atp_order'         => ['label' => 'Urutan ATP', 'type' => 'number', 'rules' => 'permit_empty|is_natural_no_zero|less_than_equal_to[999]', 'attrs' => ['min' => 1, 'step' => 1], 'help' => 'Urutan dalam Alur Tujuan Pembelajaran. Kosongkan untuk nomor berikutnya secara otomatis.'],
             'kktp_criteria'     => ['label' => 'KKTP — deskripsi kriteria ketercapaian', 'type' => 'textarea', 'rules' => 'permit_empty|max_length[3000]', 'span' => 'full', 'placeholder' => 'Siswa mampu …'],
             'kktp_intervals'    => ['label' => 'KKTP — interval nilai', 'rules' => 'permit_empty|max_length[60]', 'placeholder' => '40,65,85',
                 'help' => 'Batas atas tingkat 1–3. Kosong = bawaan: ' . \App\Libraries\Kktp::describe(null) . '.'],
@@ -114,5 +114,10 @@ class LearningObjectives extends CrudController
     protected function afterSave(int $id, array $data, ?array $old): void
     {
         CurriculumLinks::syncForObjective($id, (array) ($this->request->getPost('outcome_ids') ?? []));
+        // Urutan ATP kosong → nomor berikutnya dalam kelompok (mapel, tingkat, semester)
+        $tp = db_connect()->table('learning_objectives')->where('id', $id)->get()->getRowArray();
+        if ($tp && $tp['atp_order'] === null) {
+            db_connect()->table('learning_objectives')->where('id', $id)->update(['atp_order' => \App\Libraries\AtpOrder::next($tp)]);
+        }
     }
 }

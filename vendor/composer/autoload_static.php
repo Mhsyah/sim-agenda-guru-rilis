@@ -126,6 +126,7 @@ class ComposerStaticInit57ce60799ba55cf6ea289cc8133371a4
         'App\\Libraries\\AccountHistory' => __DIR__ . '/../..' . '/app/Libraries/AccountHistory.php',
         'App\\Libraries\\ActivityFeed' => __DIR__ . '/../..' . '/app/Libraries/ActivityFeed.php',
         'App\\Libraries\\AppUpdate' => __DIR__ . '/../..' . '/app/Libraries/AppUpdate.php',
+        'App\\Libraries\\AtpOrder' => __DIR__ . '/../..' . '/app/Libraries/AtpOrder.php',
         'App\\Libraries\\Attendance' => __DIR__ . '/../..' . '/app/Libraries/Attendance.php',
         'App\\Libraries\\Audit' => __DIR__ . '/../..' . '/app/Libraries/Audit.php',
         'App\\Libraries\\Auth' => __DIR__ . '/../..' . '/app/Libraries/Auth.php',

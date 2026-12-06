@@ -146,6 +146,7 @@ $routes->group('', ['filter' => 'auth:teacher'], static function (RouteCollectio
     $routes->get('curriculum', 'Curriculum::index');
     $routes->get('atp', 'CurriculumPlans::atp');
     $routes->post('atp/save', 'CurriculumPlans::saveAtp');
+    $routes->post('atp/auto', 'CurriculumPlans::autoAtp');
     $routes->get('kktp', 'CurriculumPlans::kktp');
     $routes->get('curriculum/template', 'Imports::template/curriculum');
     $routes->post('curriculum/import', 'Imports::run/curriculum');

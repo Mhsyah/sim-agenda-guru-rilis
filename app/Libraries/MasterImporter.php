@@ -450,7 +450,10 @@ final class MasterImporter
             array_unshift($notes, 'TP sudah ada' . ($codeTp !== '' ? ' (kode ' . $codeTp . ')' : '') . ' — diperbarui');
         } else {
             $db->table('learning_objectives')->insert($data + ['academic_year_id' => $yid, 'subject_id' => $sid, 'created_at' => date('Y-m-d H:i:s')]);
-            $tpId   = (int) $db->insertID();
+            $tpId = (int) $db->insertID(); // ambil sebelum query lain (update membuat insertID menjadi 0)
+            if (empty($data['atp_order'])) { // tanpa kolom urutan_atp → nomor berikutnya dalam kelompoknya
+                $db->table('learning_objectives')->where('id', $tpId)->update(['atp_order' => \App\Libraries\AtpOrder::next(['academic_year_id' => $yid, 'subject_id' => $sid] + $data)]);
+            }
             $action = 'created';
         }
         if ($cpId && ! $db->table('outcome_objectives')->where('learning_outcome_id', $cpId)->where('learning_objective_id', $tpId)->countAllResults()) {

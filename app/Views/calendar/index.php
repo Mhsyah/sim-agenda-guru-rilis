@@ -78,7 +78,7 @@ $agInfo = [
     <p class="alert alert-info mb-4 no-print"><?= icon('pen', 'size-5 shrink-0') ?>
         <span><strong>Isi Agenda &amp; Jurnal dari kalender:</strong> klik kotak tanggal → pilih jadwal → formulir terbuka di popup. Kalender langsung diperbarui setelah disimpan.</span></p>
 <?php endif ?>
-<div class="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_19rem]">
+<div class="cal-layout grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_19rem]">
 <div class="card min-w-0 p-4 sm:p-6">
     <div class="mb-4 flex items-center justify-between gap-2">
         <a class="btn btn-ghost btn-icon" href="<?= site_url('calendar?month=' . $prev) ?>" aria-label="Bulan sebelumnya"><?= icon('chevron-left') ?></a>

@@ -948,19 +948,52 @@ if (t.matches('[data-sc-miss]')) { var inp = d.getElementById(t.getAttribute('da
 });
 $$('[data-sc-miss]:checked').forEach(function (t) { var inp = d.getElementById(t.getAttribute('data-sc-miss')); if (inp) { inp.disabled = true; inp.placeholder = 'Tidak kumpul'; } });
 (function () {
+var SKIP = '.ts-grid, .sb-table, .kk-table, .ov-table, .cal-table';
+function cardify(t) {
+if (t.__cards || t.matches(SKIP) || t.closest('.paper, .sheet, [data-no-cards]')) return;
+var ths = $$('thead th', t);
+if (!ths.length || $('thead [rowspan], thead [colspan]', t) || $$('thead tr', t).length > 1) return;
+t.__cards = true;
+var labels = ths.map(function (th) { return (th.textContent || '').replace(/\s+/g, ' ').trim(); });
+$$('tbody tr', t).forEach(function (tr) {
+var i = 0;
+Array.prototype.forEach.call(tr.children, function (td) {
+if (!td.hasAttribute('data-label') && labels[i]) td.setAttribute('data-label', labels[i]);
+i += parseInt(td.getAttribute('colspan') || '1', 10);
+});
+});
+t.classList.add('is-cards');
+}
+function scan(root) { $$('table.table', root).forEach(cardify); }
+scan(d);
+if (window.MutationObserver) new MutationObserver(function (list) {
+list.forEach(function (m) { m.addedNodes.forEach(function (n) { if (n.nodeType === 1) { if (n.matches('table.table')) cardify(n); else scan(n); } }); });
+}).observe(d.body, { childList: true, subtree: true });
+})();
+(function () {
 var CLOCK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>';
 var pad = function (n) { return (n < 10 ? '0' : '') + n; };
-var openPop = null;
+var openPop = null, shade = null;
+function backdrop(on) {
+if (on && !shade) { shade = d.createElement('div'); shade.className = 'tp-shade'; d.body.appendChild(shade); }
+if (shade) shade.hidden = !on;
+}
 function norm(v) {
 v = String(v || '').trim(); if (!v) return '';
-var m = v.match(/^(\d{1,2})[:.]?(\d{0,2})$/) || (v.replace(/\D/g, '').length === 4 ? [0, v.replace(/\D/g, '').slice(0, 2), v.replace(/\D/g, '').slice(2)] : null);
-if (!m) { var dg = v.replace(/\D/g, ''); if (dg.length === 3) m = [0, dg.slice(0, 1), dg.slice(1)]; }
-if (!m) return null;
-var h = parseInt(m[1], 10), mi = m[2] === '' || m[2] == null ? 0 : parseInt(m[2].length === 1 ? m[2] + (v.indexOf(':') >= 0 || v.indexOf('.') >= 0 ? '' : '0') : m[2], 10);
-if (isNaN(h) || isNaN(mi) || h > 23 || mi > 59) return null;
+var h, mi, m = v.match(/^(\d{1,2})[:.](\d{1,2})$/);
+if (m) { h = +m[1]; mi = +m[2]; }
+else if (/^\d{1,4}$/.test(v)) {
+if (v.length <= 2) { h = +v; mi = 0; } else if (v.length === 3) { h = +v.slice(0, 1); mi = +v.slice(1); } else { h = +v.slice(0, 2); mi = +v.slice(2); }
+} else return null;
+if (h > 23 || mi > 59) return null;
 return pad(h) + ':' + pad(mi);
 }
-function closePop() { if (openPop) { openPop.pop.hidden = true; openPop.btn.setAttribute('aria-expanded', 'false'); openPop = null; } }
+function closePop(cancel) {
+if (!openPop) return;
+var o = openPop; openPop = null;
+if (cancel) o.set(o.orig);
+o.pop.hidden = true; o.btn.setAttribute('aria-expanded', 'false'); backdrop(false);
+}
 function enhance(inp) {
 if (inp.__tp || inp.hasAttribute('data-native-time')) return;
 inp.__tp = true;
@@ -976,55 +1009,88 @@ var ico = d.createElement('span'); ico.className = 'tp-ico'; ico.innerHTML = CLO
 var btn = d.createElement('button'); btn.type = 'button'; btn.className = 'tp-btn'; btn.setAttribute('aria-label', 'Pilih jam'); btn.setAttribute('aria-expanded', 'false');
 btn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
 wrap.appendChild(btn);
-var pop = d.createElement('div'); pop.className = 'tp-pop'; pop.hidden = true; pop.setAttribute('role', 'dialog'); pop.setAttribute('aria-label', 'Pilih jam');
+var pop = d.createElement('div'); pop.className = 'tp-pop tp-clock'; pop.hidden = true; pop.setAttribute('role', 'dialog'); pop.setAttribute('aria-label', 'Pilih jam (24 jam)');
 d.body.appendChild(pop);
 var isEnd = /end|selesai/i.test((inp.name || '') + ' ' + (inp.id || '') + ' ' + (inp.getAttribute('aria-label') || ''));
 var slots = []; try { slots = JSON.parse(inp.getAttribute('data-slots') || '[]') || []; } catch (e) { slots = []; }
+var mode = 'h', H = 7, M = 0, dragging = false;
 function set(v) {
-inp.value = v; inp.setCustomValidity('');
+inp.value = v; inp.setCustomValidity(''); inp.classList.remove('is-invalid');
 inp.dispatchEvent(new Event('input', { bubbles: true })); inp.dispatchEvent(new Event('change', { bubbles: true }));
 }
-function build() {
-var cur = norm(inp.value) || '', h = cur ? cur.slice(0, 2) : '', m = cur ? cur.slice(3) : '';
-var mins = []; for (var i = 0; i < 60; i += 5) mins.push(pad(i)); if (m && mins.indexOf(m) < 0) { mins.push(m); mins.sort(); }
-var html = '';
-if (slots.length) {
-html += '<div class="tp-slots"><p>Jam pelajaran</p><div>' + slots.map(function (s) {
-var t = isEnd ? s.e : s.s; return '<button type="button" data-tp-set="' + t + '"' + (t === cur ? ' class="is-on"' : '') + '><b>' + s.n + '</b> ' + t + '</button>';
-}).join('') + '</div></div>';
+function pos(i, r) { var a = (i % 12) * Math.PI / 6; return 'left:' + (50 + r * Math.sin(a)) + '%;top:' + (50 - r * Math.cos(a)) + '%'; }
+function render() {
+var face = '';
+if (mode === 'h') {
+for (var i = 1; i <= 12; i++) face += '<button type="button" class="tp-n' + (H === i ? ' is-on' : '') + '" style="' + pos(i, 40) + '" data-h="' + i + '">' + i + '</button>';
+for (var j = 13; j <= 24; j++) { var hv = j === 24 ? 0 : j; face += '<button type="button" class="tp-n is-in' + (H === hv ? ' is-on' : '') + '" style="' + pos(j, 26) + '" data-h="' + hv + '">' + (j === 24 ? '00' : j) + '</button>'; }
+} else {
+for (var k = 0; k < 12; k++) face += '<button type="button" class="tp-n' + (M === k * 5 ? ' is-on' : '') + '" style="' + pos(k, 40) + '" data-m="' + k * 5 + '">' + pad(k * 5) + '</button>';
 }
-html += '<div class="tp-cols"><div class="tp-col" aria-label="Jam"><p>Jam</p><div>';
-for (var hh = 0; hh < 24; hh++) html += '<button type="button" data-tp-h="' + pad(hh) + '"' + (pad(hh) === h ? ' class="is-on"' : '') + '>' + pad(hh) + '</button>';
-html += '</div></div><div class="tp-col" aria-label="Menit"><p>Menit</p><div>';
-mins.forEach(function (mm) { html += '<button type="button" data-tp-m="' + mm + '"' + (mm === m ? ' class="is-on"' : '') + '>' + mm + '</button>'; });
-html += '</div></div></div><div class="tp-foot"><button type="button" data-tp-clear>Kosongkan</button><button type="button" data-tp-done>Selesai</button></div>';
-pop.innerHTML = html;
-['h', 'm'].forEach(function (k) { var on = $('[data-tp-' + k + '].is-on', pop); if (on) on.parentNode.scrollTop = on.offsetTop - on.parentNode.offsetTop - 60; });
+var deg, len;
+if (mode === 'h') { deg = (H % 12) * 30; len = (H === 0 || H > 12) ? 26 : 40; } else { deg = M * 6; len = 40; }
+var hand = '<span class="tp-hand" style="height:' + len + '%;transform:rotate(' + deg + 'deg)"><i' + (mode === 'm' && M % 5 ? ' class="is-dot"' : '') + '></i></span>';
+var chips = slots.length ? '<div class="tp-slots"><p>Jam pelajaran</p><div>' + slots.map(function (s) {
+var t = isEnd ? s.e : s.s; return '<button type="button" data-tp-set="' + t + '"' + (t === pad(H) + ':' + pad(M) ? ' class="is-on"' : '') + '><b>' + s.n + '</b> ' + t + '</button>';
+}).join('') + '</div></div>' : '';
+pop.innerHTML = '<div class="tp-head"><button type="button" data-mode="h" class="' + (mode === 'h' ? 'is-on' : '') + '" aria-label="Pilih jam">' + pad(H) + '</button><span>:</span>'
++ '<button type="button" data-mode="m" class="' + (mode === 'm' ? 'is-on' : '') + '" aria-label="Pilih menit">' + pad(M) + '</button></div>'
++ '<div class="tp-face-wrap"><div class="tp-face" data-face>' + hand + '<span class="tp-pin"></span>' + face + '</div></div>'
++ chips
++ '<div class="tp-foot"><button type="button" data-tp-clear>Kosongkan</button><span class="flex gap-1"><button type="button" data-tp-cancel>Batal</button><button type="button" data-tp-done>OK</button></span></div>';
+}
+function apply() { set(pad(H) + ':' + pad(M)); }
+function pick(e, finish) {
+var face = $('[data-face]', pop); if (!face) return;
+var r = face.getBoundingClientRect(), x = e.clientX - (r.left + r.width / 2), y = e.clientY - (r.top + r.height / 2);
+var ang = (Math.atan2(x, -y) * 180 / Math.PI + 360) % 360, dist = Math.sqrt(x * x + y * y) / (r.width / 2);
+if (mode === 'h') {
+var n = Math.round(ang / 30) % 12, inner = dist < 0.66;
+H = inner ? (n === 0 ? 0 : n + 12) : (n === 0 ? 12 : n);
+apply(); render();
+if (finish) { mode = 'm'; render(); }
+} else {
+M = Math.round(ang / 6) % 60; apply(); render();
+if (finish) { closePop(); inp.focus(); }
+}
 }
 function place() {
-var r = wrap.getBoundingClientRect(), w = 260, left = Math.min(Math.max(8, r.left), window.innerWidth - w - 8);
-pop.style.left = left + 'px';
-var below = window.innerHeight - r.bottom;
-pop.style.top = (below > 330 || below > r.top ? r.bottom + 6 : Math.max(8, r.top - pop.offsetHeight - 6)) + 'px';
+var vw = window.innerWidth, vh = window.innerHeight;
+var sheet = vw < 640; pop.classList.toggle('is-sheet', sheet); backdrop(sheet);
+if (sheet) { pop.style.left = ''; pop.style.top = ''; return; }
+var r = wrap.getBoundingClientRect(), w = pop.offsetWidth || 288, hgt = pop.offsetHeight;
+pop.style.left = Math.min(Math.max(8, r.left), vw - w - 8) + 'px';
+var top = vh - r.bottom >= hgt + 12 ? r.bottom + 6 : (r.top >= hgt + 12 ? r.top - hgt - 6 : (vh - hgt) / 2);
+pop.style.top = Math.max(8, Math.min(top, vh - hgt - 8)) + 'px';
 }
 function open() {
-closePop(); build(); pop.hidden = false; place(); btn.setAttribute('aria-expanded', 'true'); openPop = { pop: pop, btn: btn, wrap: wrap };
+closePop();
+var cur = norm(inp.value);
+if (cur) { H = +cur.slice(0, 2); M = +cur.slice(3); } else { H = isEnd ? 8 : 7; M = 0; }
+mode = 'h'; render(); pop.hidden = false; place(); btn.setAttribute('aria-expanded', 'true');
+openPop = { pop: pop, btn: btn, wrap: wrap, set: set, orig: inp.value };
 }
 btn.addEventListener('click', function () { if (openPop && openPop.pop === pop) closePop(); else open(); });
+pop.addEventListener('pointerdown', function (e) {
+if (!e.target.closest('[data-face]')) return;
+e.preventDefault(); dragging = true; pick(e, false);
+try { pop.setPointerCapture(e.pointerId); } catch (er) {}
+});
+pop.addEventListener('pointermove', function (e) { if (dragging) pick(e, false); });
+pop.addEventListener('pointerup', function (e) { if (!dragging) return; dragging = false; pick(e, true); });
 pop.addEventListener('click', function (e) {
 e.stopPropagation(); // isi popup dirender ulang; jangan sampai dianggap klik di luar
-var b = e.target.closest('button'); if (!b) return;
-var cur = norm(inp.value) || '';
+var b = e.target.closest('button'); if (!b || b.closest('[data-face]')) return;
+if (b.hasAttribute('data-mode')) { mode = b.getAttribute('data-mode'); render(); return; }
 if (b.hasAttribute('data-tp-set')) { set(b.getAttribute('data-tp-set')); closePop(); inp.focus(); return; }
-if (b.hasAttribute('data-tp-h')) { set(b.getAttribute('data-tp-h') + ':' + (cur ? cur.slice(3) : '00')); build(); return; }
-if (b.hasAttribute('data-tp-m')) { set((cur ? cur.slice(0, 2) : '07') + ':' + b.getAttribute('data-tp-m')); closePop(); inp.focus(); return; }
 if (b.hasAttribute('data-tp-clear')) { set(''); closePop(); inp.focus(); return; }
-if (b.hasAttribute('data-tp-done')) { closePop(); inp.focus(); }
+if (b.hasAttribute('data-tp-cancel')) { closePop(true); inp.focus(); return; }
+if (b.hasAttribute('data-tp-done')) { apply(); closePop(); inp.focus(); }
 });
 inp.addEventListener('input', function (e) {
 if (!e.isTrusted) return;
 var dg = inp.value.replace(/[^\d:]/g, '');
-if (/^\d{3,4}$/.test(dg)) dg = dg.slice(0, 2) + ':' + dg.slice(2);
+if (/^\d{3,4}$/.test(dg)) dg = dg.slice(0, dg.length - 2) + ':' + dg.slice(-2);
 if (dg !== inp.value) inp.value = dg;
 });
 inp.addEventListener('blur', function () {
@@ -1039,8 +1105,8 @@ if (window.MutationObserver) new MutationObserver(function (list) {
 list.forEach(function (m) { m.addedNodes.forEach(function (n) { if (n.nodeType !== 1) return; if (n.matches && n.matches('input[type="time"]')) enhance(n); $$('input[type="time"]', n).forEach(enhance); }); });
 }).observe(d.body, { childList: true, subtree: true });
 d.addEventListener('click', function (e) { if (openPop && !openPop.pop.contains(e.target) && !openPop.wrap.contains(e.target)) closePop(); });
-d.addEventListener('keydown', function (e) { if (e.key === 'Escape' && openPop) { var b = openPop.btn; closePop(); b.focus(); } });
-window.addEventListener('resize', closePop);
+d.addEventListener('keydown', function (e) { if (e.key === 'Escape' && openPop) { var b = openPop.btn; closePop(true); b.focus(); } });
+window.addEventListener('resize', function () { closePop(); });
 window.addEventListener('scroll', function (e) { if (openPop && !(e.target.nodeType === 1 && openPop.pop.contains(e.target))) closePop(); }, true);
 })();
 $$('[data-tabs]').forEach(function (box) {

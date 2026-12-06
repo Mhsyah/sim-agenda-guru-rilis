@@ -95,6 +95,22 @@ class CurriculumPlans extends BaseController
         return $this->page('curriculum/kktp', 'Kriteria Ketercapaian TP (KKTP)');
     }
 
+    /** Urutkan ulang nomor ATP 1, 2, 3, … mengikuti kode TP (per tingkat & semester, sesuai saringan). */
+    public function autoAtp()
+    {
+        $subjects = Lookup::teachingSubjects();
+        $sid      = (int) $this->request->getPost('subject_id');
+        if (! isset($subjects[$sid])) {
+            return redirect()->back()->with('error', 'Pilih mata pelajaran yang Anda ajarkan.');
+        }
+        $grade = max(0, min(13, (int) $this->request->getPost('grade')));
+        $sem   = (int) $this->request->getPost('semester_id');
+        $n     = \App\Libraries\AtpOrder::renumber((int) Period::yearId(), $sid, $grade, $sem);
+        Audit::log('update', 'atp', null, null, ['urut_otomatis' => $n]);
+
+        return redirect()->back()->with('success', $n ? 'Urutan ATP diurutkan ulang otomatis (' . $n . ' TP berubah).' : 'Urutan ATP sudah berurutan.');
+    }
+
     /** Simpan urutan ATP (nomor urut per TP). */
     public function saveAtp()
     {

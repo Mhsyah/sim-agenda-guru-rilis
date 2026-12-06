@@ -11,6 +11,15 @@ class Changelog
     /** @var list<array{version: string, date: string, notes: list<string>}> */
     public static array $releases = [
         [
+            'version' => '0.4.5',
+            'date'    => '2026-12-06',
+            'notes'   => [
+                'Tampilan HP & tablet dirapikan: kolom kanan kalender tidak lagi melebar; tabel tampil sebagai kartu berlabel di HP.',
+                'Pemilih jam analog 24 jam (lingkar luar 1 sampai 12, lingkar dalam 13 sampai 00) dengan tombol cepat jam pelajaran; di HP tampil di tengah layar.',
+                'Urutan ATP otomatis: TP baru langsung bernomor berikutnya, plus tombol "Urutkan ulang otomatis" mengikuti kode TP.',
+            ],
+        ],
+        [
             'version' => '0.4.4',
             'date'    => '2026-12-01',
             'notes'   => [

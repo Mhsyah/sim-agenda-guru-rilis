@@ -43,9 +43,16 @@ foreach ($rows as $r) {
         </section>
     <?php endforeach ?>
     <div class="action-bar no-print"><div class="flex flex-wrap items-center justify-end gap-2">
-        <p class="mr-auto text-sm text-muted">Nomor urut menentukan urutan ATP (kosong = di akhir).</p>
+        <p class="mr-auto text-sm text-muted">Nomor urut menentukan urutan ATP. TP baru otomatis mendapat nomor berikutnya.</p>
+        <button class="btn btn-ghost" form="atp-auto" type="submit"><?= icon('list', 'size-4') ?> Urutkan ulang otomatis</button>
         <button class="btn btn-primary"><?= icon('check', 'size-4') ?> Simpan urutan</button>
     </div></div>
+</form>
+<form method="post" action="<?= site_url('atp/auto') ?>" id="atp-auto" class="hidden" data-confirm="Urutkan ulang nomor ATP 1, 2, 3, … mengikuti kode TP untuk saringan ini? Nomor yang diatur manual akan diganti." data-confirm-label="Ya, urutkan">
+    <?= csrf_field() ?>
+    <input type="hidden" name="subject_id" value="<?= (int) $f['subject_id'] ?>">
+    <input type="hidden" name="grade" value="<?= (int) $f['grade'] ?>">
+    <input type="hidden" name="semester_id" value="<?= (int) $f['semester'] ?>">
 </form>
 <?= view('curriculum/_plan_sign', ['kopSet' => $kopSet, 'teacher' => $teacher, 'profile' => $profile]) ?>
 <?php endif ?>

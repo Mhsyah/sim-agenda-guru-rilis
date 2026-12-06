@@ -52,6 +52,7 @@ return array(
     'App\\Libraries\\AccountHistory' => $baseDir . '/app/Libraries/AccountHistory.php',
     'App\\Libraries\\ActivityFeed' => $baseDir . '/app/Libraries/ActivityFeed.php',
     'App\\Libraries\\AppUpdate' => $baseDir . '/app/Libraries/AppUpdate.php',
+    'App\\Libraries\\AtpOrder' => $baseDir . '/app/Libraries/AtpOrder.php',
     'App\\Libraries\\Attendance' => $baseDir . '/app/Libraries/Attendance.php',
     'App\\Libraries\\Audit' => $baseDir . '/app/Libraries/Audit.php',
     'App\\Libraries\\Auth' => $baseDir . '/app/Libraries/Auth.php',
