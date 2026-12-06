@@ -79,7 +79,7 @@
                     <?php foreach ($recap['rows'] as $i => $r): $calc = $r['calc']; ?>
                         <tr>
                             <td class="num"><?= $i + 1 ?></td>
-                            <th scope="row" class="!bg-transparent !px-4 !py-3 text-left text-sm font-medium normal-case tracking-normal text-ink"><?= esc($r['student']['full_name']) ?><span class="block text-xs font-normal text-muted"><?= esc($r['student']['nis'] ?? '') ?></span></th>
+                            <th scope="row" class="!bg-transparent !px-4 !py-3 text-left text-sm font-medium normal-case tracking-normal text-ink"><?= esc($r['student']['full_name']) ?><?= pdbk_badge($r['student']) ?><span class="block text-xs font-normal text-muted"><?= esc($r['student']['nis'] ?? '') ?></span></th>
                             <?php foreach ($recap['codes'] as $c): $comp = $calc['components'][$c] ?? null; ?>
                                 <td class="num">
                                     <?php if (! $comp || $comp['value'] === null): ?><span class="text-muted">Belum diinput</span>

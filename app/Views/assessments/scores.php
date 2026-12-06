@@ -7,9 +7,10 @@
         <p class="text-sm font-semibold text-muted"><?= badge($a['type_code'] . ' · ' . $a['type_name'], 'info') ?> <?= fmt_date($a['assessment_date'], true, true) ?></p>
         <h1 class="page-title mt-2"><?= esc($a['title']) ?></h1>
         <p class="mt-2 text-muted"><?= esc($a['class_name']) ?> · <?= esc($a['subject_name']) ?> · Nilai maksimum <strong><?= fmt_num($a['max_score']) ?></strong>
-            <?php if ($a['tp_code']): ?> · TP <?= esc($a['tp_code']) ?><?php endif ?></p>
+            <?php if (! empty($tpCodes)): ?> · TP <?= esc(implode(', ', array_filter($tpCodes)) ?: count($tpCodes) . ' TP') ?><?php elseif ($a['tp_code']): ?> · TP <?= esc($a['tp_code']) ?><?php endif ?></p>
     </div>
     <div class="flex gap-2 no-print">
+        <a class="btn btn-ghost" href="<?= site_url('assessments/' . $a['id'] . '/scores/import') ?>"><?= icon('upload', 'size-4') ?> Impor nilai</a>
         <a class="btn btn-ghost" href="<?= site_url('assessments/' . $a['id'] . '/edit') ?>"><?= icon('edit', 'size-4') ?> Ubah asesmen</a>
         <a class="btn btn-ghost" href="<?= site_url('reports/scores?assessment_id=' . $a['id']) ?>"><?= icon('printer', 'size-4') ?> Cetak</a>
     </div>
@@ -37,6 +38,7 @@
         <p class="text-xs text-muted">Kosongkan untuk “Belum diinput” (bukan nol). Centang <strong>Tidak kumpul</strong> bila siswa tidak mengumpulkan/tidak ikut — <?= esc(strtolower(\App\Controllers\Assessments::MISSING_POLICIES[$a['missing_policy'] ?? 'nol'] ?? '')) ?>. <span class="kbd">Enter</span>/<span class="kbd">↓</span> baris berikutnya, <span class="kbd">↑</span> sebelumnya.</p>
     </div>
     <div class="table-wrap">
+        <?php if (array_filter($students, static fn ($s) => ! empty($s['is_pdbk']))): ?><?= view('partials/pdbk_legend', ['note' => 'Siswa bertanda PDBK dapat dinilai dengan penyesuaian (KKTP/tugas). Tanda tidak ikut tercetak.']) ?><?php endif ?>
         <table class="table" id="score-grid" data-max="<?= esc((string) (float) $a['max_score'], 'attr') ?>" <?= $bands ? 'data-kktp="' . esc(json_encode($bands), 'attr') . '"' : '' ?>>
             <caption>Nilai <?= esc($a['title']) ?></caption>
             <thead><tr>

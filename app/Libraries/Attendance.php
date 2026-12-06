@@ -53,6 +53,7 @@ final class Attendance
                 'nis'       => $s['nis'],
                 'full_name' => $s['full_name'],
                 'is_pdbk'   => (int) ($s['is_pdbk'] ?? 0),
+                'pdbk_type' => $s['pdbk_type'] ?? null,
                 'pdbk_note' => $s['pdbk_note'] ?? null,
                 'status'    => $row['status'] ?? 'H',
                 'notes'     => $row['notes'] ?? null,

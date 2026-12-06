@@ -23,18 +23,30 @@ final class AppUpdate
     }
 
     /**
-     * Catatan rilis yang ditampilkan: versi terpasang + SATU versi sebelumnya.
-     * Saat versi naik satu tingkat, versi yang lebih lama otomatis tidak ditampilkan lagi.
+     * Riwayat versi yang ditampilkan (maks. 5): versi terpasang + versi sebelumnya.
+     * Seri versi yang sudah dilewati (mis. 0.4.x saat terpasang 0.6.0) hanya ditampilkan versi terakhirnya (0.4.6).
      *
      * @return list<array{version: string, date: string, notes: list<string>}>
      */
-    public static function releases(): array
+    public static function releases(int $limit = 5): array
     {
         $all = Changelog::$releases;
         usort($all, static fn ($a, $b) => version_compare($b['version'], $a['version']));
-        $cur = array_values(array_filter($all, static fn ($r) => version_compare($r['version'], app_version(), '<=')));
+        $cur    = array_values(array_filter($all, static fn ($r) => version_compare($r['version'], app_version(), '<='))) ?: $all;
+        $series = static fn (string $v) => implode('.', array_slice(explode('.', $v), 0, 2));
+        $mine   = $series($cur[0]['version']);
+        $out    = [];
+        $seen   = [];
+        foreach ($cur as $r) {
+            $s = $series($r['version']);
+            if ($s !== $mine && isset($seen[$s])) {
+                continue; // seri lama: cukup versi terakhirnya
+            }
+            $seen[$s] = true;
+            $out[]    = $r;
+        }
 
-        return array_slice($cur ?: $all, 0, 2);
+        return array_slice($out, 0, $limit);
     }
 
     /** Pengaturan + hasil pengecekan terakhir. */

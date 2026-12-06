@@ -11,6 +11,18 @@ class Changelog
     /** @var list<array{version: string, date: string, notes: list<string>}> */
     public static array $releases = [
         [
+            'version' => '0.6.0',
+            'date'    => '2026-12-07',
+            'notes'   => [
+                'Kriteria PDBK mengikuti kode kebutuhan khusus Dapodik (A Tunanetra … Q Autis), masing-masing berwarna seperti kode mapel; keterangan di file Excel ABK dikenali otomatis.',
+                'Penanda PDBK berwarna di Data Siswa (admin & guru), input nilai, dan rekap nilai, beserta legenda; tanda tidak ikut tercetak.',
+                'Impor nilai di Asesmen & Nilai: unduh template kelas, unggah CSV/Excel, lihat pratinjau di popup, lalu simpan.',
+                'Asesmen dapat mengukur lebih dari satu TP; judul hanya diisi untuk UH dan Tugas Harian (ATS/AAS berjudul otomatis).',
+                'Kode TP disusun otomatis: tabel TP dan urutan ATP mengikuti kode (TP-7.1, 7.2, … 7.10) setiap kali TP ditambah atau diubah.',
+                'Riwayat versi menampilkan 5 versi; seri versi lama hanya ditampilkan versi terakhirnya.',
+            ],
+        ],
+        [
             'version' => '0.5.0',
             'date'    => '2026-12-06',
             'notes'   => [

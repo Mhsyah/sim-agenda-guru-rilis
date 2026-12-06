@@ -5,7 +5,7 @@ use CodeIgniter\HTTP\ResponseInterface;
 if (! function_exists('app_version')) {
     function app_version(): string
     {
-        return '0.5.0';
+        return '0.6.0';
     }
 }
 
@@ -85,16 +85,73 @@ if (! function_exists('event_types')) {
     }
 }
 
+if (! function_exists('pdbk_types')) {
+    /**
+     * Jenis/kriteria PDBK (mengacu kategori peserta didik berkebutuhan khusus) → [label, kode singkat, warna].
+     *
+     * @return array<string, array{0: string, 1: string, 2: string}>
+     */
+    function pdbk_types(): array
+    {
+        // Kode & nama mengikuti referensi "Kebutuhan Khusus" peserta didik di Dapodik (Kemendikdasmen).
+        return [
+            'a'  => ['Tunanetra', 'A', '#0d9488'],
+            'b'  => ['Tunarungu', 'B', '#4f46e5'],
+            'c'  => ['Tunagrahita ringan', 'C', '#dc2626'],
+            'c1' => ['Tunagrahita sedang', 'C1', '#b91c1c'],
+            'd'  => ['Tunadaksa ringan', 'D', '#65a30d'],
+            'd1' => ['Tunadaksa sedang', 'D1', '#4d7c0f'],
+            'e'  => ['Tunalaras', 'E', '#ea580c'],
+            'f'  => ['Tunawicara', 'F', '#6366f1'],
+            'g'  => ['Tunaganda', 'G', '#9333ea'],
+            'h'  => ['Hiperaktif', 'H', '#db2777'],
+            'i'  => ['Cerdas istimewa', 'I', '#059669'],
+            'j'  => ['Bakat istimewa', 'J', '#0891b2'],
+            'k'  => ['Kesulitan belajar (termasuk lamban belajar)', 'K', '#d97706'],
+            'n'  => ['Narkoba', 'N', '#475569'],
+            'o'  => ['Indigo', 'O', '#7e22ce'],
+            'p'  => ['Down syndrome', 'P', '#e11d48'],
+            'q'  => ['Autis', 'Q', '#7c3aed'],
+        ];
+    }
+
+    /** Tebak kode kebutuhan khusus Dapodik dari teks keterangan (impor), mis. "C1", "Q - Autis", "lamban belajar"; null bila tidak dikenali. */
+    function pdbk_type_from(string $text): ?string
+    {
+        $t = mb_strtolower(trim($text));
+        // Kode Dapodik langsung: "A", "C1", "Q - Autis", "(K)"
+        if (preg_match('/^\(?([a-q]1?)\)?(?:\s*[-–.:)].*)?$/u', $t, $m) && isset(pdbk_types()[$m[1]])) {
+            return $m[1];
+        }
+        foreach (['c1' => '/grahita\s*sedang/', 'd1' => '/daksa\s*sedang/', 'g' => '/ganda/', 'c' => '/grahita|intelektual/', 'p' => '/down ?syndrom|down ?sindrom/',
+            'q' => '/autis|asd\b/', 'h' => '/hiperaktif|adhd|pemusatan perhatian/', 'k' => '/lamban|slow ?learn|kesulitan belajar|disleks|diskalk|disgraf/',
+            'a' => '/netra|penglihatan|low ?vision/', 'b' => '/rungu|pendengaran/', 'f' => '/wicara/', 'd' => '/daksa|fisik|motorik|cerebral/',
+            'e' => '/laras|emosi|perilaku/', 'i' => '/cerdas istimewa|gifted/', 'j' => '/bakat istimewa|talent/', 'o' => '/indigo/', 'n' => '/narkoba/'] as $k => $re) {
+            if (preg_match($re, $t)) {
+                return $k;
+            }
+        }
+
+        return null;
+    }
+}
+
 if (! function_exists('pdbk_badge')) {
-    /** Badge kecil "PDBK" di samping nama siswa berkebutuhan khusus (keterangan muncul saat disorot). */
+    /**
+     * Penanda berwarna di samping nama siswa PDBK (seperti kode mapel). Kelas no-print: tidak ikut tercetak.
+     */
     function pdbk_badge(array $s): string
     {
         if (empty($s['is_pdbk'])) {
             return '';
         }
-        $note = trim((string) ($s['pdbk_note'] ?? ''));
+        $types = pdbk_types();
+        $type  = $types[strtolower((string) ($s['pdbk_type'] ?? ''))] ?? null;
+        $note  = trim((string) ($s['pdbk_note'] ?? ''));
+        $clr   = $type[2] ?? '#7c3aed';
+        $tip   = 'Peserta Didik Berkebutuhan Khusus' . ($type ? ' — ' . $type[1] . ' · ' . $type[0] : '') . ($note !== '' ? ': ' . $note : '');
 
-        return ' <span class="pdbk-badge" title="' . esc('Peserta Didik Berkebutuhan Khusus' . ($note !== '' ? ': ' . $note : ''), 'attr') . '">PDBK</span>';
+        return ' <span class="pdbk-badge no-print" style="--pdbk: ' . $clr . '" title="' . esc($tip, 'attr') . '">PDBK' . ($type ? '<b>' . esc($type[1]) . '</b>' : '') . '</span>';
     }
 }
 

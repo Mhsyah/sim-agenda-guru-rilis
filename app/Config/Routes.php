@@ -166,6 +166,10 @@ $routes->group('', ['filter' => 'auth:teacher'], static function (RouteCollectio
 
     $routes->get('assessments/(:num)/scores', 'Assessments::scores/$1');
     $routes->post('assessments/(:num)/scores', 'Assessments::saveScores/$1');
+    $routes->get('assessments/(:num)/scores/template', 'Assessments::scoreTemplate/$1');
+    $routes->get('assessments/(:num)/scores/import', 'Assessments::importForm/$1');
+    $routes->post('assessments/(:num)/scores/import', 'Assessments::importPreview/$1');
+    $routes->post('assessments/(:num)/scores/import/confirm', 'Assessments::importConfirm/$1');
     $crud($routes, 'assessments', 'Assessments');
 
     $crud($routes, 'grading', 'GradingConfigs');

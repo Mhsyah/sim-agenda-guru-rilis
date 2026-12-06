@@ -43,6 +43,7 @@ class Students extends CrudController
             'class_group_id' => ['label' => 'Kelas', 'options' => Lookup::teachingClassIds() !== null ? Lookup::teachingClasses() : Lookup::classes() + ['none' => 'Belum ditempatkan'], 'custom' => true],
             'status'         => ['label' => 'Status', 'options' => student_statuses()],
             'is_pdbk'        => ['label' => 'PDBK', 'options' => ['1' => 'PDBK saja', '0' => 'Non-PDBK']],
+            'pdbk_type'      => ['label' => 'Jenis PDBK', 'options' => array_map(static fn ($t) => $t[1] . ' · ' . $t[0], pdbk_types())],
         ];
     }
 
@@ -74,6 +75,7 @@ class Students extends CrudController
             'birth_date'     => ['label' => 'Tanggal lahir', 'type' => 'date', 'rules' => 'permit_empty|valid_date[Y-m-d]', 'help' => 'Opsional.'],
             'status'         => ['label' => 'Status', 'type' => 'select', 'options' => student_statuses(), 'rules' => 'required|in_list[aktif,pindah,lulus,nonaktif]', 'default' => 'aktif'],
             'is_pdbk'        => ['label' => 'Peserta Didik Berkebutuhan Khusus (PDBK/ABK)', 'type' => 'checkbox'],
+            'pdbk_type'      => ['label' => 'Kebutuhan khusus (kode Dapodik)', 'type' => 'select', 'options' => array_map(static fn ($t) => $t[1] . ' · ' . $t[0], pdbk_types()), 'rules' => 'permit_empty|in_list[' . implode(',', array_keys(pdbk_types())) . ']', 'empty' => '— Belum ditentukan —'],
             'pdbk_note'      => ['label' => 'Keterangan kebutuhan (opsional)', 'rules' => 'permit_empty|max_length[150]', 'placeholder' => 'mis. lamban belajar, autis ringan', 'help' => 'Hanya terlihat oleh guru & admin; dipakai agar guru memperhatikan pendampingan.'],
             'class_group_id' => ['label' => 'Kelas (tahun ajaran aktif)', 'type' => 'select', 'options' => Lookup::classes(), 'rules' => 'permit_empty|is_natural_no_zero', 'empty' => '— Belum ditempatkan —', 'virtual' => true],
         ];
@@ -107,12 +109,22 @@ class Students extends CrudController
 
     protected function extraIndexData(array $filters): array
     {
-        return Auth::isAdmin() ? [
+        $legend = ['pdbkLegend' => true];
+        if (! Auth::isAdmin()) {
+            return $legend;
+        }
+        $notices = \App\Libraries\ClassCapacity::notices(); // rombel > 36 & kelas akhir belum lulus
+        // Penanda PDBK adalah data per server: bila belum ada yang ditandai, arahkan ke impor daftar ABK
+        if (! db_connect()->table('students')->where('deleted_at', null)->where('is_pdbk', 1)->countAllResults()) {
+            $notices[] = ['info', 'Belum ada siswa yang ditandai PDBK di server ini. Unggah file Excel daftar ABK sekolah di Impor Data → Tandai Siswa PDBK (dicocokkan lewat NISN, NIS, atau nama).', site_url('imports#pdbk'), 'Tandai PDBK'];
+        }
+
+        return $legend + [
             'bulk'        => ['url' => site_url('students/bulk'), 'statuses' => student_statuses(), 'classes' => Lookup::classes()],
             'deleteLabel' => 'Hapus',
             'deleteConfirm' => 'Hapus siswa ini dari daftar? Riwayat nilai & kehadiran tetap tersimpan (arsip).',
-            'notices'     => \App\Libraries\ClassCapacity::notices(), // rombel > 36 & kelas akhir belum lulus
-        ] : [];
+            'notices'     => $notices,
+        ];
     }
 
     /** Aksi massal untuk siswa yang dicentang: hapus (arsip), ubah status, atau tempatkan ke kelas. */

@@ -369,10 +369,10 @@ $when = static fn ($ts) => fmt_date(date('Y-m-d', (int) $ts)) . ', ' . date('H:i
                 <?php if ($curR): ?>
                     <li class="is-cur"><b>v<?= esc($curR['version']) ?></b> <span>Terpasang · <?= fmt_date($curR['date']) ?></span></li>
                 <?php endif ?>
-                <?php if ($prev): ?>
-                    <li><details><summary><b>v<?= esc($prev['version']) ?></b> <span>Sebelumnya · <?= fmt_date($prev['date']) ?></span></summary>
-                        <ul class="ss-ver-list"><?php foreach ($prev['notes'] as $nt): ?><li><?= esc($nt) ?></li><?php endforeach ?></ul></details></li>
-                <?php endif ?>
+                <?php foreach (array_slice($rels, 1) as $i => $pr): ?>
+                    <li><details><summary><b>v<?= esc($pr['version']) ?></b> <span><?= $i === 0 ? 'Sebelumnya · ' : '' ?><?= fmt_date($pr['date']) ?></span></summary>
+                        <ul class="ss-ver-list"><?php foreach ($pr['notes'] as $nt): ?><li><?= esc($nt) ?></li><?php endforeach ?></ul></details></li>
+                <?php endforeach ?>
             </ol>
         </div>
     </section>

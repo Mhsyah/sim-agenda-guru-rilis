@@ -31,7 +31,7 @@ $short = ['Perlu bimbingan' => 'PB', 'Cukup' => 'C', 'Baik' => 'B', 'Sangat baik
                 <?php foreach ($kk['rows'] as $i => $r): ?>
                     <tr>
                         <td class="num"><?= $i + 1 ?></td>
-                        <th scope="row" class="!bg-transparent text-left text-sm font-medium normal-case tracking-normal text-ink"><?= esc($r['student']['full_name']) ?></th>
+                        <th scope="row" class="!bg-transparent text-left text-sm font-medium normal-case tracking-normal text-ink"><?= esc($r['student']['full_name']) ?><?= pdbk_badge($r['student']) ?></th>
                         <?php foreach ($kk['tps'] as $tp): $c = $r['cells'][$tp['id']] ?? null; ?>
                             <td class="kk-cell"><?php if ($c && $c['level']): ?>
                                 <span class="badge badge-<?= esc($c['level']['tone'], 'attr') ?>" title="<?= esc($c['level']['label'], 'attr') ?>"><?= esc($short[$c['level']['label']] ?? '') ?></span>

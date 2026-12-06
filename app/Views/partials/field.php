@@ -15,6 +15,8 @@ foreach (($f['attrs'] ?? []) as $k => $v) {
 }
 $common  = 'id="' . $id . '" name="' . esc($name, 'attr') . '"' . ($f['required'] ? ' required aria-required="true"' : '')
     . ($err ? ' aria-invalid="true"' : '') . ($desc ? ' aria-describedby="' . $desc . '"' : '') . $attrs;
+// Tampil hanya bila field lain bernilai tertentu, mis. 'showWhen' => ['assessment_type_id', [1, 4]]
+$showWhen = isset($f['showWhen']) ? ' data-show-field="' . esc($f['showWhen'][0], 'attr') . '" data-show-values="' . esc(implode(',', $f['showWhen'][1]), 'attr') . '"' : '';
 $span    = ($f['span'] ?? '') === 'full' || in_array($type, ['textarea', 'checkboxes'], true) ? 'sm:col-span-2' : '';
 ?>
 <?php if ($type === 'checkbox'): ?>
@@ -50,7 +52,7 @@ $span    = ($f['span'] ?? '') === 'full' || in_array($type, ['textarea', 'checkb
         <?php if (! empty($f['help'])): ?><p class="help" id="<?= $id ?>-help"><?= esc($f['help']) ?></p><?php endif ?>
     </fieldset>
 <?php else: ?>
-    <div class="field <?= $span ?>">
+    <div class="field <?= $span ?>"<?= $showWhen ?>>
         <label class="label" for="<?= $id ?>"><?= esc($f['label']) ?><?php if ($f['required']): ?> <span class="req" aria-hidden="true">*</span><?php endif ?></label>
         <?php if ($type === 'textarea'): ?>
             <textarea class="input" <?= $common ?> rows="4"><?= esc((string) $value) ?></textarea>

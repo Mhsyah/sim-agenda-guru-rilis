@@ -42,7 +42,7 @@ final class RecapService
     public static function enrolledStudents(int $classId): array
     {
         return (new EnrollmentModel())
-            ->select('s.id, s.nis, s.full_name, s.gender, s.is_pdbk, s.pdbk_note')
+            ->select('s.id, s.nis, s.nisn, s.full_name, s.gender, s.is_pdbk, s.pdbk_type, s.pdbk_note')
             ->join('students s', 's.id = student_enrollments.student_id')
             ->where('student_enrollments.class_group_id', $classId)
             ->where('student_enrollments.status', 'aktif')

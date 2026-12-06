@@ -18,6 +18,32 @@ final class AtpOrder
         return $q;
     }
 
+    /** Urutan alami kode TP; TP tanpa kode di akhir. */
+    private static function cmp(array $a, array $b): int
+    {
+        $ca = (string) $a['code'];
+        $cb = (string) $b['code'];
+
+        return [($ca === '') ? 1 : 0, 0] <=> [($cb === '') ? 1 : 0, 0] ?: strnatcasecmp($ca, $cb) ?: (int) $a['id'] <=> (int) $b['id'];
+    }
+
+    /** Nomori ulang satu kelompok (mapel, tingkat, semester) 1..n mengikuti kode TP. */
+    public static function renumberGroup(int $yearId, int $subjectId, $grade, $semester): int
+    {
+        $items = self::group($yearId, $subjectId, $grade, $semester)->select('id, code, atp_order')->get()->getResultArray();
+        usort($items, [self::class, 'cmp']);
+        $db      = db_connect();
+        $changed = 0;
+        foreach ($items as $i => $r) {
+            if ((int) $r['atp_order'] !== $i + 1) {
+                $db->table('learning_objectives')->where('id', $r['id'])->update(['atp_order' => $i + 1]);
+                $changed++;
+            }
+        }
+
+        return $changed;
+    }
+
     /** Nomor berikutnya untuk TP dalam kelompoknya. */
     public static function next(array $tp): int
     {
@@ -67,7 +93,7 @@ final class AtpOrder
         }
         $changed = 0;
         foreach ($groups as $items) {
-            usort($items, static fn ($a, $b) => strnatcasecmp((string) $a['code'], (string) $b['code']) ?: $a['id'] <=> $b['id']);
+            usort($items, [self::class, 'cmp']);
             foreach ($items as $i => $r) {
                 if ((int) $r['atp_order'] !== $i + 1) {
                     $db->table('learning_objectives')->where('id', $r['id'])->update(['atp_order' => $i + 1, 'updated_at' => date('Y-m-d H:i:s')]);

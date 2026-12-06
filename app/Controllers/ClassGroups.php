@@ -70,7 +70,7 @@ class ClassGroups extends CrudController
     public function students(int $id)
     {
         $class = $this->findOr404($id);
-        $rows  = db_connect()->table('student_enrollments e')->select('s.id, s.full_name, s.nis, s.gender, s.is_pdbk, s.pdbk_note')
+        $rows  = db_connect()->table('student_enrollments e')->select('s.id, s.full_name, s.nis, s.gender, s.is_pdbk, s.pdbk_type, s.pdbk_note')
             ->join('students s', 's.id = e.student_id')->where('e.class_group_id', $id)->where('e.status', 'aktif')
             ->where('s.deleted_at', null)->orderBy('s.full_name', 'ASC')->get()->getResultArray();
 

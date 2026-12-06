@@ -92,6 +92,9 @@
     </form>
 <?php endif ?>
 
+<?php if (! empty($pdbkLegend)): ?>
+    <?= view('partials/pdbk_legend') ?>
+<?php endif ?>
 <?php if (! empty($hiddenNote)): ?>
     <p class="alert alert-info mb-4" role="status"><?= icon('info', 'size-5 shrink-0') ?>
         <span><?= esc($hiddenNote) ?> <a href="<?= site_url('settings/profile#teaching') ?>">Atur mapel</a></span></p>
@@ -123,7 +126,7 @@
                         <td class="no-print">
                             <div class="flex justify-end gap-1.5">
                                 <?php foreach ($r['links'] as $l): ?>
-                                    <a class="btn btn-ghost btn-sm whitespace-nowrap" href="<?= $l['url'] ?>"><?= icon($l['icon'] ?? 'file', 'size-4') ?> <?= esc($l['label']) ?></a>
+                                    <a class="btn btn-ghost btn-sm whitespace-nowrap" href="<?= $l['url'] ?>" <?= $l['attrs'] ?? '' ?>><?= icon($l['icon'] ?? 'file', 'size-4') ?> <?= esc($l['label']) ?></a>
                                 <?php endforeach ?>
                                 <?php if ($canEdit ?? true): ?>
                                 <a class="btn btn-ghost btn-sm btn-icon size-9" href="<?= site_url($base . '/' . $r['id'] . '/edit') ?>" aria-label="Ubah data baris ini" title="Ubah"><?= icon('edit', 'size-4') ?></a>
@@ -149,4 +152,9 @@
         </div>
     <?php endif ?>
 </section>
+<?php if (! empty($ajaxDialog)): ?>
+<dialog id="ajax-dialog" class="class-dialog ajax-dialog" aria-labelledby="ajax-dialog-title">
+    <div data-ajax-body><p class="p-6 text-sm text-muted">Memuat…</p></div>
+</dialog>
+<?php endif ?>
 <?= $this->endSection() ?>

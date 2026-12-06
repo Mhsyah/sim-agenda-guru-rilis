@@ -162,6 +162,32 @@ var v = e.target.value.trim().toLowerCase();
 $$('.cd-list li', cdlg).forEach(function (li) { li.hidden = v !== '' && li.getAttribute('data-name').indexOf(v) === -1; });
 });
 }
+/* ---------------------------------------------------------------- Popup AJAX umum (mis. Impor nilai → pratinjau)
+Tautan [data-ajax-dialog] memuat fragmen ke #ajax-dialog; form [data-ajax-form] di dalamnya dikirim via fetch
+dan hasilnya (pratinjau/galat) menggantikan isi popup. Tanpa JavaScript, tautan membuka halaman penuh. */
+var adlg = d.getElementById('ajax-dialog');
+if (adlg && adlg.showModal) {
+var abody = $('[data-ajax-body]', adlg);
+function aload(promise) {
+abody.innerHTML = '<p class="p-6 text-sm text-muted">Memuat…</p>';
+if (!adlg.open) adlg.showModal();
+promise.then(function (r) { return r.ok ? r.text() : Promise.reject(); })
+.then(function (html) { abody.innerHTML = html; var f = $('input:not([type=hidden]),button', abody); if (f) f.focus(); })
+.catch(function () { abody.innerHTML = '<p class="p-6 text-sm">Gagal memuat. Coba lagi.</p>'; });
+}
+var ahdr = { 'X-Requested-With': 'XMLHttpRequest' };
+d.addEventListener('click', function (e) {
+var b = e.target.closest('[data-ajax-dialog]');
+if (b) { e.preventDefault(); aload(fetch(b.getAttribute('data-ajax-dialog'), { credentials: 'same-origin', headers: ahdr })); return; }
+if (e.target.closest('[data-ajax-close]') || e.target === adlg) adlg.close();
+});
+adlg.addEventListener('submit', function (e) {
+var f = e.target.closest('[data-ajax-form]');
+if (!f) return;
+e.preventDefault();
+aload(fetch(f.action, { method: 'POST', body: new FormData(f), credentials: 'same-origin', headers: ahdr }));
+});
+}
 /* ---------------------------------------------------------------- Popup progres impor / restore
 Formulir dikirim biasa (pesan hasil tetap tampil); popup menahan klik ganda & menunjukkan tahap proses. */
 d.addEventListener('submit', function (e) {
@@ -287,6 +313,17 @@ g.hidden = !show; if (show) any = true;
 var empty = $('[data-group-empty]', target);
 if (empty) empty.hidden = any;
 }
+}
+src.addEventListener('change', sync); sync();
+});
+$$('[data-show-field]').forEach(function (box) {
+var src = d.getElementById('f-' + box.getAttribute('data-show-field'));
+if (!src) return;
+var vals = box.getAttribute('data-show-values').split(',');
+function sync() {
+var show = vals.indexOf(src.value) !== -1;
+box.hidden = !show;
+$$('input,select,textarea', box).forEach(function (el) { el.disabled = !show; });
 }
 src.addEventListener('change', sync); sync();
 });

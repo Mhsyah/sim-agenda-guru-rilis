@@ -11,5 +11,5 @@ class StudentModel extends Model
     protected $returnType     = 'array';
     protected $useSoftDeletes = true;
     protected $useTimestamps  = true;
-    protected $allowedFields  = ['nis', 'nisn', 'full_name', 'birth_date', 'gender', 'status', 'is_pdbk', 'pdbk_note'];
+    protected $allowedFields  = ['nis', 'nisn', 'full_name', 'birth_date', 'gender', 'status', 'is_pdbk', 'pdbk_type', 'pdbk_note'];
 }

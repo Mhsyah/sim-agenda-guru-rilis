@@ -273,6 +273,10 @@ final class Lookup
     {
         $subjects = self::subjects(false);
         $rows     = $model->where('is_active', 1)->orderBy('subject_id', 'ASC')->orderBy('code', 'ASC')->findAll();
+        // Urutan alami kode (TP-7.1, TP-7.2, … TP-7.10); tanpa kode di akhir
+        usort($rows, static fn ($a, $b) => (int) $a['subject_id'] <=> (int) $b['subject_id']
+            ?: ((string) $a['code'] === '') <=> ((string) $b['code'] === '')
+            ?: strnatcasecmp((string) $a['code'], (string) $b['code']) ?: (int) $a['id'] <=> (int) $b['id']);
         $out      = [];
         foreach ($rows as $r) {
             $sid = $r['subject_id'];

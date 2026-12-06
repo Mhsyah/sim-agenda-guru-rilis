@@ -431,7 +431,8 @@ final class MasterImporter
         if ((int) $row['is_pdbk'] === 1 && ($note === '' || $note === (string) $row['pdbk_note'])) {
             return 'SAME: Sudah ditandai PDBK.';
         }
-        (new StudentModel())->update($row['id'], ['is_pdbk' => 1] + ($note !== '' ? ['pdbk_note' => $note] : []));
+        $type = $note !== '' ? pdbk_type_from($note) : null;
+        (new StudentModel())->update($row['id'], ['is_pdbk' => 1] + ($note !== '' ? ['pdbk_note' => $note] : []) + ($type ? ['pdbk_type' => $type] : []));
 
         return ['action' => 'updated', 'note' => 'Ditandai PDBK: ' . $row['full_name'] . ($note !== '' ? ' — ' . $note : '')];
     }

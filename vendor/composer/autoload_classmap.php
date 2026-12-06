@@ -81,6 +81,7 @@ return array(
     'App\\Libraries\\SchedulePdfImporter' => $baseDir . '/app/Libraries/SchedulePdfImporter.php',
     'App\\Libraries\\SchemaRepair' => $baseDir . '/app/Libraries/SchemaRepair.php',
     'App\\Libraries\\SchoolLogo' => $baseDir . '/app/Libraries/SchoolLogo.php',
+    'App\\Libraries\\ScoreImport' => $baseDir . '/app/Libraries/ScoreImport.php',
     'App\\Libraries\\SimpleXlsx' => $baseDir . '/app/Libraries/SimpleXlsx.php',
     'App\\Libraries\\StudentHistory' => $baseDir . '/app/Libraries/StudentHistory.php',
     'App\\Libraries\\StudentImporter' => $baseDir . '/app/Libraries/StudentImporter.php',

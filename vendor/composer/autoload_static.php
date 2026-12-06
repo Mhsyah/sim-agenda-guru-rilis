@@ -155,6 +155,7 @@ class ComposerStaticInit57ce60799ba55cf6ea289cc8133371a4
         'App\\Libraries\\SchedulePdfImporter' => __DIR__ . '/../..' . '/app/Libraries/SchedulePdfImporter.php',
         'App\\Libraries\\SchemaRepair' => __DIR__ . '/../..' . '/app/Libraries/SchemaRepair.php',
         'App\\Libraries\\SchoolLogo' => __DIR__ . '/../..' . '/app/Libraries/SchoolLogo.php',
+        'App\\Libraries\\ScoreImport' => __DIR__ . '/../..' . '/app/Libraries/ScoreImport.php',
         'App\\Libraries\\SimpleXlsx' => __DIR__ . '/../..' . '/app/Libraries/SimpleXlsx.php',
         'App\\Libraries\\StudentHistory' => __DIR__ . '/../..' . '/app/Libraries/StudentHistory.php',
         'App\\Libraries\\StudentImporter' => __DIR__ . '/../..' . '/app/Libraries/StudentImporter.php',

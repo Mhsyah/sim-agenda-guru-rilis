@@ -15,11 +15,13 @@ final class KktpRecap
     public static function build(int $yearId, int $semesterId, int $classId, int $subjectId, int $userId): array
     {
         $db = db_connect();
-        $assess = $db->table('assessments a')->select('a.id, a.max_score, a.missing_policy, a.learning_objective_id, lo.code, lo.description, lo.kktp_intervals, lo.atp_order')
-            ->join('learning_objectives lo', 'lo.id = a.learning_objective_id')
+        // Satu asesmen dapat mengukur beberapa TP: nilainya dihitung untuk setiap TP itu
+        $assess = $db->table('assessments a')->select('a.id, a.max_score, a.missing_policy, ao.learning_objective_id, lo.code, lo.description, lo.kktp_intervals, lo.atp_order')
+            ->join('assessment_objectives ao', 'ao.assessment_id = a.id')
+            ->join('learning_objectives lo', 'lo.id = ao.learning_objective_id')
             ->where('a.user_id', $userId)->where('a.academic_year_id', $yearId)->where('a.semester_id', $semesterId)
             ->where('a.class_group_id', $classId)->where('a.subject_id', $subjectId)->where('a.deleted_at', null)
-            ->where('a.learning_objective_id IS NOT NULL', null, false)->get()->getResultArray();
+            ->get()->getResultArray();
         $tps = [];
         foreach ($assess as $a) {
             $tid = (int) $a['learning_objective_id'];
@@ -32,7 +34,7 @@ final class KktpRecap
         $scores = [];
         if ($assess) {
             foreach ($db->table('assessment_scores')->select('assessment_id, student_id, score, is_missing')
-                ->whereIn('assessment_id', array_column($assess, 'id'))->get()->getResultArray() as $s) {
+                ->whereIn('assessment_id', array_values(array_unique(array_column($assess, 'id'))))->get()->getResultArray() as $s) {
                 $scores[(int) $s['assessment_id']][(int) $s['student_id']] = $s;
             }
         }

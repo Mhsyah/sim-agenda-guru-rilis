@@ -61,7 +61,7 @@ class Assessments extends CrudController
             $tabs[] = ['code' => $t['code'], 'label' => $t['code'] === 'TGS' ? 'Tugas Harian' : $t['code'], 'title' => $t['name'], 'n' => (int) ($counts[$t['id']] ?? 0)];
         }
 
-        return ['typeTabs' => $tabs, 'typeActive' => strtoupper((string) $this->request->getGet('type'))];
+        return ['typeTabs' => $tabs, 'typeActive' => strtoupper((string) $this->request->getGet('type')), 'ajaxDialog' => true];
     }
 
     protected function filterDefs(): array
@@ -100,15 +100,36 @@ class Assessments extends CrudController
         return [
             'assessment_type_id'    => ['label' => 'Jenis asesmen', 'type' => 'select', 'options' => Lookup::assessmentTypes(), 'rules' => 'required|is_natural_no_zero', 'default' => $typeId],
             'assessment_date'       => ['label' => 'Tanggal', 'type' => 'date', 'rules' => 'required|valid_date[Y-m-d]', 'default' => date('Y-m-d')],
-            'title'                 => ['label' => 'Judul', 'rules' => 'required|max_length[150]', 'placeholder' => 'UH 1 — Bilangan bulat', 'span' => 'full'],
+            // Judul hanya untuk UH & Tugas Harian; ATS/AAS diberi judul otomatis dari jenisnya
+            'title'                 => ['label' => 'Judul', 'rules' => 'permit_empty|max_length[150]', 'placeholder' => 'UH 1 — Bilangan bulat', 'span' => 'full', 'required' => true,
+                'showWhen' => ['assessment_type_id', self::titledTypeIds()]],
             'class_group_id'        => ['label' => 'Kelas', 'type' => 'select', 'options' => ($cls = Lookup::teachingClasses(isset($row['class_group_id']) ? (int) $row['class_group_id'] : null)), 'rules' => 'required|in_list[' . implode(',', array_keys($cls) ?: [0]) . ']', 'errors' => ['in_list' => 'Pilih kelas yang Anda ajar.'], 'empty' => '— Pilih kelas —'],
             'subject_id'            => ['label' => 'Mata pelajaran', 'type' => 'select', 'options' => Lookup::teachingSubjectsWith(isset($row['subject_id']) ? (int) $row['subject_id'] : null), 'rules' => 'required|is_natural_no_zero', 'empty' => '— Pilih mapel —'],
-            'learning_objective_id' => ['label' => 'TP yang diukur (opsional)', 'type' => 'select', 'groups' => Lookup::objectivesForSemester(isset($row['learning_objective_id']) ? (int) $row['learning_objective_id'] : null), 'filterBy' => 'subject_id', 'rules' => 'permit_empty|is_natural_no_zero', 'empty' => '— Tanpa TP —', 'span' => 'full'],
+            'objective_ids'         => ['label' => 'TP yang diukur (opsional, boleh lebih dari satu)', 'type' => 'checkboxes', 'groups' => Lookup::objectivesForSemester(null, $row ? self::objectivesOf((int) $row['id']) : []), 'filterBy' => 'subject_id', 'span' => 'full',
+                'help' => 'Nilai asesmen dihitung untuk setiap TP yang dicentang pada rekap KKTP.'],
             'max_score'             => ['label' => 'Nilai maksimum', 'type' => 'number', 'rules' => 'required|decimal|greater_than[0]|less_than_equal_to[1000]', 'default' => 100, 'attrs' => ['min' => '0.01', 'step' => '0.01'], 'help' => 'Nilai dinormalisasi ke skala 0–100 saat rekap.'],
             'status'                => ['label' => 'Status', 'type' => 'select', 'options' => ['terbuka' => 'Terbuka (nilai dapat diubah)', 'selesai' => 'Selesai'], 'rules' => 'required|in_list[terbuka,selesai]', 'default' => 'terbuka'],
             'missing_policy'        => ['label' => 'Siswa tidak mengumpulkan / tidak ikut', 'type' => 'select', 'options' => self::MISSING_POLICIES, 'rules' => 'required|in_list[nol,abaikan]', 'default' => 'nol',
                 'help' => 'Berlaku untuk siswa yang ditandai "Tidak kumpul" saat input nilai.'],
         ];
+    }
+
+    /** Jenis asesmen yang memakai judul isian (UH & Tugas Harian). @return list<int> */
+    public static function titledTypeIds(): array
+    {
+        return array_map('intval', array_column(db_connect()->table('assessment_types')->select('id')->whereIn('code', ['UH', 'TGS'])->get()->getResultArray(), 'id'));
+    }
+
+    /** @return list<int> TP yang diukur asesmen */
+    public static function objectivesOf(int $assessmentId): array
+    {
+        return array_map('intval', array_column(db_connect()->table('assessment_objectives')->select('learning_objective_id')
+            ->where('assessment_id', $assessmentId)->orderBy('id')->get()->getResultArray(), 'learning_objective_id'));
+    }
+
+    protected function formValues(?array $row): array
+    {
+        return $row ? $row + ['objective_ids' => self::objectivesOf((int) $row['id'])] : [];
     }
 
     protected function columns(): array
@@ -129,11 +150,25 @@ class Assessments extends CrudController
 
     protected function rowLinks(array $row): array
     {
-        return [['label' => 'Input nilai', 'url' => site_url('assessments/' . $row['id'] . '/scores'), 'icon' => 'pen']];
+        return [
+            ['label' => 'Input nilai', 'url' => site_url('assessments/' . $row['id'] . '/scores'), 'icon' => 'pen'],
+            ['label' => 'Impor nilai', 'url' => site_url('assessments/' . $row['id'] . '/scores/import'), 'icon' => 'upload',
+                'attrs' => 'data-ajax-dialog="' . site_url('assessments/' . $row['id'] . '/scores/import') . '"'],
+        ];
     }
 
     protected function prepare(array $data, ?array $old)
     {
+        $typeId = (int) ($data['assessment_type_id'] ?? 0);
+        if (in_array($typeId, self::titledTypeIds(), true)) {
+            if (trim((string) ($data['title'] ?? '')) === '') {
+                return 'Judul wajib diisi untuk UH dan Tugas Harian.';
+            }
+        } else {
+            // ATS/AAS: judul otomatis = nama jenis asesmen
+            $type          = db_connect()->table('assessment_types')->where('id', $typeId)->get()->getRowArray();
+            $data['title'] = $type ? $type['name'] : 'Asesmen';
+        }
         if (! $old) {
             if (! Period::semesterId()) {
                 return 'Belum ada semester aktif. Tambahkan semester terlebih dahulu.';
@@ -148,6 +183,22 @@ class Assessments extends CrudController
         }
 
         return $data;
+    }
+
+    protected function afterSave(int $id, array $data, ?array $old): void
+    {
+        // TP yang diukur (boleh lebih dari satu) — hanya TP mapel asesmen; kolom lama diisi TP pertama
+        $ids = array_values(array_unique(array_filter(array_map('intval', (array) ($this->request->getPost('objective_ids') ?? [])))));
+        $db  = db_connect();
+        if ($ids) {
+            $ids = array_map('intval', array_column($db->table('learning_objectives')->select('id')->whereIn('id', $ids)
+                ->where('subject_id', (int) $data['subject_id'])->where('deleted_at', null)->get()->getResultArray(), 'id'));
+        }
+        $db->table('assessment_objectives')->where('assessment_id', $id)->delete();
+        foreach ($ids as $tid) {
+            $db->table('assessment_objectives')->insert(['assessment_id' => $id, 'learning_objective_id' => $tid]);
+        }
+        $db->table('assessments')->where('id', $id)->update(['learning_objective_id' => $ids[0] ?? null]);
     }
 
     protected function redirectAfterSave(int $id): string
@@ -169,7 +220,110 @@ class Assessments extends CrudController
             // KKTP dari TP yang diukur (bila asesmen terhubung ke TP)
             'kktp'     => $a['learning_objective_id'] ? db_connect()->table('learning_objectives')->select('code, description, kktp_criteria, kktp_intervals')
                 ->where('id', (int) $a['learning_objective_id'])->get()->getRowArray() : null,
+            'tpCodes'  => ($ids = self::objectivesOf($id)) ? array_column(db_connect()->table('learning_objectives')->select('code')->whereIn('id', $ids)->get()->getResultArray(), 'code') : [],
         ]);
+    }
+
+    // ---------------------------------------------------------------- Impor nilai (template → pratinjau → simpan)
+
+    public function scoreTemplate(int $id)
+    {
+        $a        = $this->detail($id);
+        $students = RecapService::enrolledStudents((int) $a['class_group_id']);
+        $scores   = array_column((new ScoreModel())->where('assessment_id', $id)->findAll(), null, 'student_id');
+        $name     = 'nilai-' . url_title($a['type_code'] . ' ' . $a['title'] . ' ' . $a['class_name'], '-', true) . '.csv';
+
+        return $this->response->setHeader('Content-Type', 'text/csv; charset=utf-8')
+            ->setHeader('Content-Disposition', 'attachment; filename="' . $name . '"')
+            ->setBody(\App\Libraries\ScoreImport::template($a, $students, $scores));
+    }
+
+    public function importForm(int $id)
+    {
+        $a = $this->detail($id);
+
+        return $this->fragmentOrPage('assessments/import_form', ['a' => $a], 'Impor Nilai — ' . $a['title']);
+    }
+
+    public function importPreview(int $id)
+    {
+        $a    = $this->detail($id);
+        $back = site_url('assessments/' . $id . '/scores/import');
+        $fail = fn (string $msg) => $this->request->isAJAX()
+            ? $this->fragmentOrPage('assessments/import_form', ['a' => $a, 'error' => $msg], 'Impor Nilai')
+            : redirect()->to($back)->with('error', $msg);
+        if ($a['status'] === 'selesai') {
+            return $fail('Asesmen berstatus selesai. Ubah status menjadi terbuka untuk mengimpor nilai.');
+        }
+        $file = $this->request->getFile('file');
+        if (! $file || $file->getError() !== UPLOAD_ERR_OK || ! (is_uploaded_file($file->getTempName()) || ENVIRONMENT === 'testing')) {
+            return $fail('Pilih file nilai (.csv atau .xlsx).');
+        }
+        $ext = strtolower($file->getClientExtension());
+        if ($file->getSize() > 2 * 1024 * 1024 || ! in_array($ext, ['csv', 'txt', 'xlsx'], true)) {
+            return $fail('File harus berformat .csv atau .xlsx dan maksimal 2 MB.');
+        }
+        if ($ext === 'xlsx') {
+            $xl = \App\Libraries\SimpleXlsx::rows($file->getTempName());
+            if (is_string($xl)) {
+                return $fail($xl);
+            }
+            $content = implode("\n", array_map(static fn ($r) => implode(';', array_map(static fn ($v) => '"' . str_replace('"', '""', (string) $v) . '"', $r)),
+                array_filter($xl, static fn ($r) => trim(implode('', $r)) !== '')));
+        } else {
+            $content = (string) file_get_contents($file->getTempName());
+        }
+        $students = RecapService::enrolledStudents((int) $a['class_group_id']);
+        $scores   = array_column((new ScoreModel())->where('assessment_id', $id)->findAll(), null, 'student_id');
+        $res      = \App\Libraries\ScoreImport::preview($a, $content, $students, $scores);
+        if (is_string($res)) {
+            return $fail($res);
+        }
+        $token   = bin2hex(random_bytes(12));
+        $pending = (array) (session('score_import') ?? []);
+        $pending[$token] = ['assessment_id' => $id, 'apply' => $res['apply']];
+        session()->set('score_import', array_slice($pending, -3, null, true));
+
+        return $this->fragmentOrPage('assessments/import_preview', ['a' => $a, 'res' => $res, 'token' => $token, 'fileName' => $file->getClientName()], 'Pratinjau Impor Nilai');
+    }
+
+    public function importConfirm(int $id)
+    {
+        $a       = $this->detail($id);
+        $token   = (string) $this->request->getPost('token');
+        $pending = (array) (session('score_import') ?? []);
+        $job     = $pending[$token] ?? null;
+        if (! $job || (int) $job['assessment_id'] !== $id) {
+            return redirect()->to(site_url('assessments/' . $id . '/scores'))->with('error', 'Sesi impor sudah kedaluwarsa. Unggah ulang file nilainya.');
+        }
+        unset($pending[$token]);
+        session()->set('score_import', $pending);
+        if ($a['status'] === 'selesai') {
+            return redirect()->to(site_url('assessments/' . $id . '/scores'))->with('error', 'Asesmen berstatus selesai. Ubah status menjadi terbuka untuk mengimpor nilai.');
+        }
+        $valid    = array_column(RecapService::enrolledStudents((int) $a['class_group_id']), null, 'id');
+        $clean    = [];
+        $notes    = [];
+        foreach ((array) $job['apply'] as $sid => [$val, $note]) {
+            if (isset($valid[(int) $sid])) {
+                $clean[(int) $sid] = $val;
+                $notes[(int) $sid] = $note;
+            }
+        }
+        $changes = $this->persistScores($id, $clean, $notes, 'scores_import');
+
+        return redirect()->to(site_url('assessments/' . $id . '/scores'))
+            ->with('success', $changes ? count($changes) . ' nilai berhasil diimpor.' : 'Tidak ada perubahan nilai dari file.');
+    }
+
+    /** Fragmen untuk popup (permintaan AJAX) atau halaman penuh bila JavaScript tidak aktif. */
+    private function fragmentOrPage(string $view, array $data, string $title): string
+    {
+        if ($this->request->isAJAX()) {
+            return view($view, $data + ['inDialog' => true]);
+        }
+
+        return $this->render('assessments/import_page', ['title' => $title, 'inner' => view($view, $data + ['inDialog' => false])]);
     }
 
     public function saveScores(int $id)
@@ -215,8 +369,22 @@ class Assessments extends CrudController
                 ->with('error', count($errors) . ' nilai di luar rentang 0–' . fmt_num($max) . ' dan belum disimpan. Perbaiki isian yang ditandai.');
         }
 
-        $changes = [];
-        $db      = db_connect();
+        $changes = $this->persistScores($id, $clean, $notes, 'scores_update');
+
+        return redirect()->to(site_url('assessments/' . $id . '/scores'))
+            ->with('success', $changes ? count($changes) . ' perubahan nilai tersimpan.' : 'Tidak ada perubahan nilai.');
+    }
+
+    /**
+     * Simpan nilai: $clean[sid] = angka | 'missing' | null (hapus). Mengembalikan daftar perubahan (untuk audit).
+     *
+     * @return array<int, array{0: mixed, 1: mixed}>
+     */
+    private function persistScores(int $id, array $clean, array $notes, string $action): array
+    {
+        $existing = array_column((new ScoreModel())->where('assessment_id', $id)->findAll(), null, 'student_id');
+        $changes  = [];
+        $db       = db_connect();
         $db->transException(true)->transStart();
         foreach ($clean as $sid => $val) {
             $note = trim((string) ($notes[$sid] ?? '')) ?: null;
@@ -248,13 +416,12 @@ class Assessments extends CrudController
         $db->transComplete();
 
         if ($changes) {
-            Audit::log('scores_update', 'assessment', $id,
+            Audit::log($action, 'assessment', $id,
                 array_map(static fn ($c) => $c[0], $changes),
                 array_map(static fn ($c) => $c[1], $changes));
         }
 
-        return redirect()->to(site_url('assessments/' . $id . '/scores'))
-            ->with('success', $changes ? count($changes) . ' perubahan nilai tersimpan.' : 'Tidak ada perubahan nilai.');
+        return $changes;
     }
 
     private function detail(int $id): array
