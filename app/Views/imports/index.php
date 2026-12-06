@@ -6,7 +6,7 @@
  * @var array|null $result
  * @var array      $counts  ringkasan data saat ini per jenis
  */
-$order = ['years', 'subjects', 'classes', 'teachers', 'students', 'curriculum'];
+$order = ['years', 'subjects', 'classes', 'teachers', 'students', 'pdbk', 'curriculum', 'calendar'];
 ?>
 <div class="mb-5">
     <h1 class="page-title"><?= esc($title) ?></h1>

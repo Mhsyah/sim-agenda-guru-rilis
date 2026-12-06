@@ -25,7 +25,7 @@ $l = count(array_filter($rows, static fn ($r) => $r['gender'] === 'L'));
         <?php foreach ($rows as $i => $s): ?>
             <li data-name="<?= esc(mb_strtolower($s['full_name'] . ' ' . $s['nis']), 'attr') ?>">
                 <span class="cd-no"><?= $i + 1 ?></span>
-                <span class="min-w-0 flex-1 truncate" title="<?= esc($s['full_name'], 'attr') ?>"><?= esc($s['full_name']) ?></span>
+                <span class="min-w-0 flex-1 truncate" title="<?= esc($s['full_name'], 'attr') ?>"><?= esc($s['full_name']) ?><?= pdbk_badge($s) ?></span>
                 <span class="cd-g cd-g-<?= strtolower((string) $s['gender']) ?>"><?= esc($s['gender'] ?: '–') ?></span>
             </li>
         <?php endforeach ?>

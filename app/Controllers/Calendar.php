@@ -81,6 +81,10 @@ class Calendar extends CrudController
         if ($this->request->getGet('view') === 'list') {
             return parent::index();
         }
+        // Admin: Kalender Pendidikan tampilan tahunan (seperti kalender pendidikan Disdik); ?view=month untuk tampilan bulan
+        if (Auth::isAdmin() && $this->request->getGet('view') !== 'month') {
+            return $this->yearView();
+        }
 
         $month = (string) $this->request->getGet('month');
         if (! preg_match('/^\d{4}-\d{2}$/', $month)) {
@@ -135,6 +139,63 @@ class Calendar extends CrudController
             'events' => $events,
             'year'   => Period::get()['year'],
             'canEdit' => Auth::isAdmin(),
+        ]);
+    }
+
+    /** Kalender Pendidikan satu tahun pelajaran: kisi bulanan + panel agenda bulan terpilih + legenda + informasi. */
+    private function yearView()
+    {
+        $year   = Period::get()['year'];
+        $events = (new CalendarEventModel())->where('academic_year_id', (int) Period::yearId())->orderBy('start_date', 'ASC')->orderBy('id', 'ASC')->findAll();
+        // Rentang bulan: awal tahun pelajaran (atau agenda paling awal) s.d. akhir tahun pelajaran (atau agenda paling akhir)
+        $from = substr(min(array_merge([(string) $year['start_date']], array_column($events, 'start_date'))), 0, 7);
+        $to   = substr(max(array_merge([(string) $year['end_date']], array_column($events, 'end_date'))), 0, 7);
+        $months = [];
+        for ($m = $from; $m <= $to && count($months) < 24; $m = date('Y-m', strtotime($m . '-01 +1 month'))) {
+            $first = $m . '-01';
+            $last  = date('Y-m-t', strtotime($first));
+            $byDay = [];
+            $count = 0;
+            foreach ($events as $e) {
+                if ($e['start_date'] > $last || $e['end_date'] < $first) {
+                    continue;
+                }
+                $count++;
+                for ($d = max($e['start_date'], $first); $d <= min($e['end_date'], $last); $d = date('Y-m-d', strtotime($d . ' +1 day'))) {
+                    $byDay[$d][] = $e;
+                }
+            }
+            $lead  = (int) date('N', strtotime($first)) - 1; // kotak kosong sebelum tanggal 1 (Senin = kolom pertama)
+            $days  = [];
+            for ($d = $first; $d <= $last; $d = date('Y-m-d', strtotime($d . ' +1 day'))) {
+                $days[] = ['date' => $d, 'events' => $byDay[$d] ?? []];
+            }
+            $months[$m] = ['lead' => $lead, 'days' => $days, 'count' => $count];
+        }
+        $sel = (string) $this->request->getGet('month');
+        if (! isset($months[$sel])) {
+            $sel = isset($months[date('Y-m')]) ? date('Y-m') : (string) array_key_first($months);
+        }
+        $keys  = array_keys($months);
+        $pos   = array_search($sel, $keys, true);
+        $selFirst = $sel . '-01';
+        $selLast  = date('Y-m-t', strtotime($selFirst));
+        $legend = [];
+        foreach ($events as $e) {
+            $legend[event_color($e) . '|' . $e['event_type']] ??= ['color' => event_color($e), 'label' => event_types()[$e['event_type']] ?? $e['event_type']];
+        }
+
+        return $this->render('calendar/year', [
+            'title'    => 'Kalender Pendidikan',
+            'year'     => $year,
+            'months'   => $months,
+            'events'   => $events,
+            'sel'      => $sel,
+            'prevM'    => $pos > 0 ? $keys[$pos - 1] : null,
+            'nextM'    => $pos !== false && $pos < count($keys) - 1 ? $keys[$pos + 1] : null,
+            'selEvents' => array_values(array_filter($events, static fn ($e) => $e['start_date'] <= $selLast && $e['end_date'] >= $selFirst)),
+            'legend'   => array_values($legend),
+            'span'     => [$keys ? $keys[0] : null, $keys ? end($keys) : null],
         ]);
     }
 

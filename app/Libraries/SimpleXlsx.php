@@ -8,8 +8,33 @@ namespace App\Libraries;
  */
 final class SimpleXlsx
 {
-    /** @return list<list<string>>|string baris, atau pesan galat */
-    public static function rows(string $path, int $maxRows = 5000)
+    /** Nama lembar kerja di file .xlsx (urut seperti di Excel). @return list<string> */
+    public static function sheets(string $path): array
+    {
+        if (! class_exists(\ZipArchive::class)) {
+            return [];
+        }
+        $zip = new \ZipArchive();
+        if ($zip->open($path) !== true) {
+            return [];
+        }
+        $wb = $zip->getFromName('xl/workbook.xml');
+        $zip->close();
+        $w = $wb !== false ? self::xml($wb) : null;
+        $out = [];
+        foreach ($w?->sheets->sheet ?? [] as $sh) {
+            $out[] = (string) $sh['name'];
+        }
+
+        return $out;
+    }
+
+    /**
+     * @param string|null $sheetName nama lembar (tanpa beda huruf besar/kecil); null = lembar pertama
+     *
+     * @return list<list<string>>|string baris, atau pesan galat
+     */
+    public static function rows(string $path, int $maxRows = 5000, ?string $sheetName = null)
     {
         if (! class_exists(\ZipArchive::class)) {
             return 'Ekstensi PHP zip belum aktif; simpan file sebagai CSV.';
@@ -30,6 +55,19 @@ final class SimpleXlsx
             $w = self::xml($wb);
             $r = self::xml($rels);
             $first = $w?->sheets->sheet[0] ?? null;
+            if ($sheetName !== null) {
+                $first = null;
+                foreach ($w?->sheets->sheet ?? [] as $sh) {
+                    if (mb_strtolower(trim((string) $sh['name'])) === mb_strtolower(trim($sheetName))) {
+                        $first = $sh;
+                    }
+                }
+                if (! $first) {
+                    $zip->close();
+
+                    return 'Lembar "' . $sheetName . '" tidak ditemukan di file .xlsx.';
+                }
+            }
             if ($first && $r) {
                 $rid = (string) $first->attributes('http://schemas.openxmlformats.org/officeDocument/2006/relationships')['id'];
                 foreach ($r->Relationship as $rel) {

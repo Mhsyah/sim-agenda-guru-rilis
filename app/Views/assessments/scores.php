@@ -52,7 +52,7 @@
                 <tr>
                     <td class="num"><?= $i + 1 ?></td>
                     <td class="tabular-nums"><?= esc($st['nis'] ?? '—') ?></td>
-                    <th scope="row" class="!bg-transparent !px-4 !py-3 text-left text-sm font-medium normal-case tracking-normal text-ink" id="st-<?= $sid ?>"><?= esc($st['full_name']) ?></th>
+                    <th scope="row" class="!bg-transparent !px-4 !py-3 text-left text-sm font-medium normal-case tracking-normal text-ink" id="st-<?= $sid ?>"><?= esc($st['full_name']) ?><?= pdbk_badge($st) ?></th>
                     <td class="num">
                         <label class="sr-only" for="sc-<?= $sid ?>">Nilai <?= esc($st['full_name']) ?></label>
                         <input class="input score-input ml-auto" id="sc-<?= $sid ?>" name="score[<?= $sid ?>]" value="<?= esc((string) $val, 'attr') ?>"

@@ -4,8 +4,10 @@ namespace App\Libraries;
 
 use App\Database\Seeds\ReferenceSeeder;
 use App\Models\AcademicYearModel;
+use App\Models\CalendarEventModel;
 use App\Models\ClassGroupModel;
 use App\Models\SemesterModel;
+use App\Models\StudentModel;
 use App\Models\SubjectModel;
 use App\Models\UserModel;
 use Throwable;
@@ -19,6 +21,9 @@ final class MasterImporter
 {
     /** Opsi tambahan per jenis impor (curriculum: id mapel bawaan dari formulir unggah). */
     private ?int $option = null;
+
+    /** @var array<int, list<array>> agenda kalender per tahun (impor kalender) */
+    private array $calendarCache = [];
 
     /** Kata sandi awal guru bila kolom password dikosongkan (guru diminta menggantinya setelah login). */
     public const DEFAULT_TEACHER_PASSWORD = 'simguru123';
@@ -69,6 +74,27 @@ final class MasterImporter
                 ['MTK', 'Ganjil', 'D', 'Bilangan', 'CP-MTK-D-01', '', 'TP-7.2', 'Melakukan operasi hitung bilangan bulat.', '2', '7', '6', 'Siswa mampu menyelesaikan operasi hitung campuran bilangan bulat.', ''],
             ],
         ],
+        'pdbk' => [
+            'title'    => 'Tandai Siswa PDBK',
+            'desc'     => 'Menandai Peserta Didik Berkebutuhan Khusus (ABK) pada data siswa yang sudah ada, dicocokkan lewat NISN, NIS, atau nama. Bisa langsung memakai file Excel daftar ABK sekolah (baris kop di atas dilewati otomatis).',
+            'required' => 'name',
+            'columns'  => ['nis' => 'No. Induk / NIS', 'nisn' => 'NISN', 'name' => 'Nama siswa (wajib)', 'kelas' => 'Kelas, mis. 7A atau VII A', 'notes' => 'Keterangan kebutuhan (opsional)'],
+            'sample'   => [['12345', '0012345678', 'Contoh Nama Siswa', '7A', 'Lamban belajar']],
+        ],
+        'calendar' => [
+            'title'    => 'Kalender Pendidikan',
+            'desc'     => 'Agenda kalender tahun pelajaran aktif (mis. dari kalender Disdik). Agenda dengan judul & tanggal sama dilewati. Isi kolom "ganti" dengan judul agenda lama untuk memindahkan/mengganti agenda itu.',
+            'required' => 'title',
+            'columns'  => [
+                'start_date' => 'Tanggal mulai (wajib)', 'end_date' => 'Tanggal selesai (kosong = sama dengan mulai)', 'title' => 'Nama agenda (wajib)',
+                'event_type' => 'Jenis: libur / kegiatan / ujian / rapat / lainnya', 'notes' => 'Catatan', 'replace' => 'Judul agenda lama yang diganti (opsional)',
+            ],
+            'sample'   => [
+                ['2026-07-13', '2026-07-15', 'Masa Pengenalan Lingkungan Sekolah (MPLS)', 'kegiatan', '', ''],
+                ['2026-08-17', '', 'Libur Nasional', 'libur', 'HUT Kemerdekaan RI', ''],
+                ['2027-03-11', '2027-03-12', 'Hari Raya Idulfitri 1448 H', 'libur', '', 'Hari Raya Idulfitri 1448 H'],
+            ],
+        ],
     ];
 
     private const ALIASES = [
@@ -77,6 +103,9 @@ final class MasterImporter
         'mulai' => 'start_date', 'tanggal_mulai' => 'start_date', 'selesai' => 'end_date', 'tanggal_selesai' => 'end_date', 'aktif' => 'is_active',
         'mata_pelajaran' => 'mapel', 'kode_mapel' => 'mapel', 'tujuan_pembelajaran' => 'tp', 'capaian_pembelajaran' => 'cp', 'atp' => 'urutan_atp',
         'kktp' => 'kktp_kriteria', 'interval_kktp' => 'kktp_interval', 'jp' => 'alokasi_jp', 'tingkat_kelas' => 'kelas',
+        'induk' => 'nis', 'no_induk' => 'nis', 'nomor_induk' => 'nis', 'baru' => 'kelas', 'kelas_baru' => 'kelas', 'ket' => 'notes',
+        'judul' => 'title', 'nama_agenda' => 'title', 'agenda' => 'title', 'kegiatan' => 'title', 'jenis' => 'event_type', 'jenis_agenda' => 'event_type',
+        'catatan' => 'notes', 'keterangan' => 'notes', 'ganti' => 'replace', 'ganti_judul' => 'replace', 'menggantikan' => 'replace',
         'kata_sandi' => 'password', 'sandi' => 'password', 'e-mail' => 'email', 'jk' => 'gender', 'l/p' => 'gender', 'jenis_kelamin' => 'gender',
     ];
 
@@ -89,6 +118,32 @@ final class MasterImporter
             return 'File kosong atau hanya berisi header.';
         }
         $delim  = substr_count($lines[0], ';') >= substr_count($lines[0], ',') ? ';' : ',';
+        $keyOf  = static function (string $h) use ($known, $rawNames): ?string {
+            $k = strtolower(trim(str_replace(' ', '_', trim($h))));
+            $k = $rawNames && in_array($k, $known, true) ? $k : (self::ALIASES[$k] ?? $k);
+
+            return in_array($k, $known, true) ? $k : null;
+        };
+        $hits = static fn (string $line) => count(array_filter(array_map($keyOf, str_getcsv($line, $delim, '"', ''))));
+        if ($hits($lines[0]) === 0) {
+            // File ber-kop (mis. ekspor Excel sekolah): kepala tabel adalah baris pertama yang memuat nama kolom dikenal
+            for ($i = 1, $n = min(count($lines) - 1, 40); $i < $n; $i++) {
+                if ($hits($lines[$i]) > 0) {
+                    $top = str_getcsv($lines[$i], $delim, '"', '');
+                    if (isset($lines[$i + 1]) && $hits($lines[$i + 1]) > 0) { // kepala dua baris → gabung per kolom
+                        $sub = str_getcsv($lines[$i + 1], $delim, '"', '');
+                        foreach ($sub as $c => $v) {
+                            if (trim($v) !== '' && ($keyOf($v) !== null || trim($top[$c] ?? '') === '')) {
+                                $top[$c] = $v;
+                            }
+                        }
+                        array_splice($lines, $i + 1, 1);
+                    }
+                    $lines = array_merge([implode($delim, array_map(static fn ($v) => '"' . str_replace('"', '""', $v) . '"', $top))], array_slice($lines, $i + 1));
+                    break;
+                }
+            }
+        }
         $header  = [];
         $ignored = [];
         foreach (str_getcsv($lines[0], $delim, '"', '') as $h) {
@@ -130,7 +185,7 @@ final class MasterImporter
     /** @return array{ok: int, created: int, updated: int, total: int, errors: list<array{line: int, reason: string}>, credentials: list<array{0: string, 1: string}>} */
     public function run(string $type, string $content, ?int $defaultClassId = null): array
     {
-        $res = ['ok' => 0, 'created' => 0, 'updated' => 0, 'restored' => 0, 'total' => 0, 'errors' => [], 'credentials' => [], 'rows' => [], 'ignored' => [], 'duplicates' => 0];
+        $res = ['ok' => 0, 'created' => 0, 'updated' => 0, 'restored' => 0, 'total' => 0, 'errors' => [], 'credentials' => [], 'rows' => [], 'ignored' => [], 'duplicates' => 0, 'same' => 0];
         $this->option = $defaultClassId; // curriculum: mapel bawaan
         if ($type === 'students') {
             $r = (new StudentImporter())->import($content, (int) Period::yearId(), $defaultClassId);
@@ -160,6 +215,19 @@ final class MasterImporter
                 $out = 'Gagal disimpan karena bentrok dengan data lain.';
             }
             $shown = array_diff_key($row['data'], ['password' => 1]); // kata sandi tidak ditampilkan di pratinjau
+            // "SKIP" = baris bukan data (mis. tanda tangan di bawah tabel) — tidak dihitung
+            if ($out === 'SKIP') {
+                $res['total']--;
+
+                continue;
+            }
+            // "SAME:" = data sudah sama persis dengan yang tersimpan (dilewati, bukan galat)
+            if (is_string($out) && str_starts_with($out, 'SAME:')) {
+                $res['same']++;
+                $res['rows'][] = ['line' => $row['line'], 'data' => $shown, 'status' => 'same', 'reason' => ltrim(substr($out, 5))];
+
+                continue;
+            }
             if (is_string($out)) {
                 // "DUP:" = baris kembar di dalam file (dilewati, ditandai terpisah dari galat data)
                 $dup = str_starts_with($out, 'DUP:');
@@ -326,6 +394,129 @@ final class MasterImporter
         }
 
         return ['action' => $action];
+    }
+
+    /** Tandai siswa PDBK: cocokkan lewat NISN → NIS → nama (+kelas). */
+    private function rowPdbk(array $d, array &$seen)
+    {
+        $nisn = preg_replace('/\D/', '', $d['nisn'] ?? '');
+        $nis  = preg_replace('/\s+/', '', $d['nis'] ?? '');
+        $name = preg_replace('/\s+/', ' ', trim($d['name'] ?? ''));
+        if ($name === '' && $nis === '' && $nisn === '') {
+            return 'SKIP';
+        }
+        if ($name === '' || (! ctype_digit($nis) && $nisn === '' && mb_strlen($name) < 3)) {
+            return 'SKIP'; // baris keterangan/tanda tangan di bawah tabel
+        }
+        $key = $nisn ?: ($nis ?: mb_strtolower($name));
+        if (isset($seen[$key])) {
+            return 'DUP: Siswa yang sama muncul lebih dari sekali di file.';
+        }
+        $seen[$key] = true;
+        $m   = new StudentModel();
+        $row = $nisn !== '' ? $m->where('nisn', $nisn)->first() : null;
+        $row ??= $nis !== '' ? (new StudentModel())->where('nis', $nis)->first() : null;
+        if (! $row) {
+            $cands = (new StudentModel())->where('full_name', $name)->findAll();
+            if (count($cands) === 1) {
+                $row = $cands[0];
+            } elseif (count($cands) > 1) {
+                return 'Nama "' . $name . '" dimiliki lebih dari satu siswa — isi NIS/NISN agar tepat.';
+            }
+        }
+        if (! $row) {
+            return 'Siswa tidak ditemukan' . ($nisn !== '' ? ' (NISN ' . $nisn . ')' : ($nis !== '' ? ' (NIS ' . $nis . ')' : '')) . '. Impor data siswanya dahulu.';
+        }
+        $note = mb_substr(trim($d['notes'] ?? ''), 0, 150);
+        if ((int) $row['is_pdbk'] === 1 && ($note === '' || $note === (string) $row['pdbk_note'])) {
+            return 'SAME: Sudah ditandai PDBK.';
+        }
+        (new StudentModel())->update($row['id'], ['is_pdbk' => 1] + ($note !== '' ? ['pdbk_note' => $note] : []));
+
+        return ['action' => 'updated', 'note' => 'Ditandai PDBK: ' . $row['full_name'] . ($note !== '' ? ' — ' . $note : '')];
+    }
+
+    /** Normalisasi jenis agenda kalender; null bila tidak dikenal. */
+    public static function calendarType(string $v): ?string
+    {
+        $v = mb_strtolower(trim($v));
+        if ($v === '') {
+            return 'kegiatan';
+        }
+        foreach (['libur' => ['libur', 'hari libur', 'libur nasional', 'libur semester', 'cuti bersama'], 'ujian' => ['ujian', 'asesmen', 'asesmen/ujian', 'penilaian', 'pat', 'pas', 'sas', 'pts'],
+            'kegiatan' => ['kegiatan', 'kegiatan sekolah', 'acara'], 'rapat' => ['rapat'], 'lainnya' => ['lainnya', 'lain-lain', 'lain']] as $k => $words) {
+            if (in_array($v, $words, true)) {
+                return $k;
+            }
+        }
+
+        return null;
+    }
+
+    private function rowCalendar(array $d, array &$seen)
+    {
+        $title = preg_replace('/\s+/', ' ', trim($d['title'] ?? ''));
+        if ($title === '' || mb_strlen($title) > 150) {
+            return 'Nama agenda kosong atau melebihi 150 karakter.';
+        }
+        $start = self::normDate($d['start_date'] ?? '');
+        $end   = ($d['end_date'] ?? '') === '' ? $start : self::normDate($d['end_date']);
+        if (! $start || ! $end) {
+            return 'Tanggal tidak valid (gunakan YYYY-MM-DD atau DD/MM/YYYY).';
+        }
+        if ($end < $start) {
+            return 'Tanggal selesai sebelum tanggal mulai.';
+        }
+        $type = self::calendarType($d['event_type'] ?? '');
+        if ($type === null) {
+            return 'Jenis tidak dikenal: "' . ($d['event_type'] ?? '') . '" (libur / kegiatan / ujian / rapat / lainnya).';
+        }
+        $key = mb_strtolower($title) . '|' . $start;
+        if (isset($seen[$key])) {
+            return 'DUP: Agenda yang sama muncul lebih dari sekali di file.';
+        }
+        $seen[$key] = true;
+        $yid = Period::yearId();
+        if (! $yid) {
+            return 'Belum ada tahun pelajaran aktif.';
+        }
+        $notes = mb_substr(trim($d['notes'] ?? ''), 0, 2000) ?: null;
+        $data  = ['title' => $title, 'event_type' => $type, 'start_date' => $start, 'end_date' => $end, 'color' => event_type_colors()[$type] ?? null] + ($notes !== null ? ['notes' => $notes] : []);
+        $m     = new CalendarEventModel();
+        // Agenda setahun sedikit: cocokkan judul tanpa membedakan huruf besar/kecil di PHP (portabel MySQL/PostgreSQL)
+        $all  = $this->calendarCache[$yid] ??= (new CalendarEventModel())->where('academic_year_id', $yid)->orderBy('start_date', 'ASC')->findAll();
+        $find = static fn (string $t) => array_values(array_filter($all, static fn ($e) => mb_strtolower(trim($e['title'])) === mb_strtolower($t)));
+
+        // Ganti agenda lama (judul pada kolom "ganti") — tanggal/jenis/judul disesuaikan
+        $replace = trim($d['replace'] ?? '');
+        $note    = null;
+        if ($replace !== '') {
+            $old = $find($replace);
+            if ($old) {
+                $o = $old[0];
+                $m->update($o['id'], $data);
+                unset($this->calendarCache[$yid]);
+
+                return ['action' => 'updated', 'note' => 'Menggantikan "' . $o['title'] . '" (' . $o['start_date'] . ($o['end_date'] !== $o['start_date'] ? ' s.d. ' . $o['end_date'] : '') . ')'];
+            }
+            $note = 'Agenda lama "' . $replace . '" tidak ditemukan — ditambahkan sebagai agenda baru.';
+        }
+        // Agenda dengan judul & tanggal mulai sama sudah ada
+        foreach ($find($title) as $o) {
+            if ($o['start_date'] === $start) {
+                if ($o['end_date'] === $end && $o['event_type'] === $type) {
+                    return 'SAME: Sudah ada di kalender dengan judul, tanggal & jenis yang sama.';
+                }
+                $m->update($o['id'], $data);
+                unset($this->calendarCache[$yid]);
+
+                return ['action' => 'updated', 'note' => 'Agenda dengan judul & tanggal mulai sama — tanggal selesai/jenis diperbarui.'];
+            }
+        }
+        $m->insert($data + ['academic_year_id' => $yid]);
+        unset($this->calendarCache[$yid]);
+
+        return ['action' => 'created', 'note' => $note];
     }
 
     private function rowCurriculum(array $d, array &$seen)

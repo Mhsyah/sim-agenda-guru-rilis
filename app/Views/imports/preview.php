@@ -6,7 +6,8 @@ $bad     = count($r['errors']);
 $ok      = (int) $r['ok'];
 $cols    = $meta['columns'];
 unset($cols['password']);
-$labels  = ['created' => ['Baru', 'success'], 'updated' => ['Sudah ada → diperbarui', 'info'], 'restored' => ['Dipulihkan', 'info'], 'duplicate' => ['Duplikat di file', 'warning'], 'error' => ['Galat', 'danger']];
+$labels  = ['created' => ['Baru', 'success'], 'updated' => ['Sudah ada → diperbarui', 'info'], 'restored' => ['Dipulihkan', 'info'], 'duplicate' => ['Duplikat di file', 'warning'], 'same' => ['Sudah sesuai', 'neutral'], 'error' => ['Galat', 'danger']];
+$same    = (int) ($r['same'] ?? 0);
 $dups    = (int) ($r['duplicates'] ?? 0);
 $errs    = $bad - $dups;
 $base    = $actionBase ?? 'imports';
@@ -30,6 +31,7 @@ $fileErr = ! $rows && $bad; // galat tingkat file (header/kosong)
     <li class="is-info"><b><?= (int) $r['updated'] + (int) ($r['restored'] ?? 0) ?></b><span>Sudah ada → diperbarui</span></li>
     <li class="<?= $dups ? 'is-warn' : '' ?>"><b><?= $dups ?></b><span>Duplikat di file (dilewati)</span></li>
     <li class="<?= $errs ? 'is-bad' : '' ?>"><b><?= $errs ?></b><span>Galat data (dilewati)</span></li>
+    <?php if ($same): ?><li><b><?= $same ?></b><span>Sudah sesuai (tidak berubah)</span></li><?php endif ?>
 </ul>
 <?php if ($dups || $errs): ?>
     <p class="alert alert-warning mb-3" role="status"><?= icon('alert', 'size-5 shrink-0') ?>
@@ -92,7 +94,7 @@ $fileErr = ! $rows && $bad; // galat tingkat file (header/kosong)
 
 <div class="action-bar no-print mt-5" role="region" aria-label="Konfirmasi impor">
     <div class="flex flex-wrap items-center justify-end gap-2">
-        <p class="mr-auto text-sm"><?= $ok ? '<strong>' . $ok . ' baris</strong> siap diimpor' . ($bad ? ', ' . $bad . ' dilewati.' : '.') : 'Tidak ada baris yang bisa diimpor.' ?></p>
+        <p class="mr-auto text-sm"><?= $ok ? '<strong>' . $ok . ' baris</strong> siap diimpor' . ($bad ? ', ' . $bad . ' dilewati' : '') . ($same ? ', ' . $same . ' sudah sesuai' : '') . '.' : ($same && ! $bad ? 'Semua baris sudah sesuai — tidak ada yang perlu diimpor.' : 'Tidak ada baris yang bisa diimpor.') ?></p>
         <form method="post" action="<?= site_url($base . '/cancel') ?>"><?= csrf_field() ?><input type="hidden" name="token" value="<?= esc($token, 'attr') ?>">
             <button class="btn btn-ghost">Batal</button></form>
         <?php if ($ok): ?>

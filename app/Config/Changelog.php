@@ -11,6 +11,16 @@ class Changelog
     /** @var list<array{version: string, date: string, notes: list<string>}> */
     public static array $releases = [
         [
+            'version' => '0.5.0',
+            'date'    => '2026-12-06',
+            'notes'   => [
+                'Kalender Pendidikan (admin) tampil tahunan seperti kalender Disdik: kisi semua bulan, jumlah agenda per bulan, panel agenda bulan ini, legenda & informasi kalender.',
+                'Impor Kalender Pendidikan (CSV/Excel) dengan pratinjau: agenda baru, pindah tanggal lewat kolom "ganti", dan agenda yang sudah sesuai dilewati.',
+                'Penanda siswa PDBK/ABK: badge di Data Siswa, daftar hadir, input nilai, dan anggota kelas; saringan PDBK; impor "Tandai Siswa PDBK" langsung dari file Excel daftar ABK sekolah.',
+                'Impor Data kini menerima file Excel (.xlsx) selain CSV; kepala tabel di bawah kop surat dikenali otomatis.',
+            ],
+        ],
+        [
             'version' => '0.4.6',
             'date'    => '2026-12-06',
             'notes'   => [

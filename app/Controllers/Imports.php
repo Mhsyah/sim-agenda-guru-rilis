@@ -43,6 +43,8 @@ class Imports extends BaseController
             'teachers'   => $n($db->table('users')->where('role', 'teacher')) . ' guru',
             'students'   => $n($db->table('students')->where('deleted_at', null)->where('status', 'aktif')) . ' siswa aktif',
             'curriculum' => $n($db->table('learning_objectives')->where('academic_year_id', $yid)->where('deleted_at', null)) . ' TP',
+            'calendar'   => $n($db->table('school_calendar_events')->where('academic_year_id', $yid)) . ' agenda',
+            'pdbk'       => $n($db->table('students')->where('deleted_at', null)->where('is_pdbk', 1)) . ' siswa PDBK',
         ];
     }
 
@@ -93,10 +95,21 @@ class Imports extends BaseController
         if (! $file || $file->getError() !== UPLOAD_ERR_OK || ! (is_uploaded_file($file->getTempName()) || ENVIRONMENT === 'testing')) {
             return redirect()->to($back)->with('error', 'Pilih file CSV yang valid.');
         }
-        if ($file->getSize() > self::MAX_BYTES || ! in_array(strtolower($file->getClientExtension()), ['csv', 'txt'], true)) {
-            return redirect()->to($back)->with('error', 'File harus berformat .csv dan maksimal 2 MB.');
+        $ext = strtolower($file->getClientExtension());
+        if ($file->getSize() > self::MAX_BYTES || ! in_array($ext, ['csv', 'txt', 'xlsx'], true)) {
+            return redirect()->to($back)->with('error', 'File harus berformat .csv atau .xlsx dan maksimal 2 MB.');
         }
-        $content = (string) file_get_contents($file->getTempName());
+        if ($ext === 'xlsx') {
+            // Excel → CSV (lembar pertama); baris kosong dibuang
+            $xl = \App\Libraries\SimpleXlsx::rows($file->getTempName());
+            if (is_string($xl)) {
+                return redirect()->to($back)->with('error', $xl);
+            }
+            $content = implode("\n", array_map(static fn ($r) => implode(';', array_map(static fn ($v) => '"' . str_replace('"', '""', (string) $v) . '"', $r)),
+                array_filter($xl, static fn ($r) => trim(implode('', $r)) !== '')));
+        } else {
+            $content = (string) file_get_contents($file->getTempName());
+        }
         $classId = in_array($type, ['students', 'curriculum'], true) ? ((int) $this->request->getPost($type === 'students' ? 'class_group_id' : 'subject_id') ?: null) : null;
         if ($type === 'curriculum' && $classId && ! isset((Auth::isTeacher() ? Lookup::teachingSubjects() : Lookup::subjects(false))[$classId])) {
             return redirect()->to($back)->with('error', 'Pilih mapel yang Anda ajarkan.');

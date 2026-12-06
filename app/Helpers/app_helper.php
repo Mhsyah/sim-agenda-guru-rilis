@@ -5,7 +5,7 @@ use CodeIgniter\HTTP\ResponseInterface;
 if (! function_exists('app_version')) {
     function app_version(): string
     {
-        return '0.4.6';
+        return '0.5.0';
     }
 }
 
@@ -82,6 +82,19 @@ if (! function_exists('event_types')) {
     function event_types(): array
     {
         return ['libur' => 'Hari libur', 'kegiatan' => 'Kegiatan sekolah', 'ujian' => 'Asesmen/ujian', 'rapat' => 'Rapat', 'lainnya' => 'Lainnya'];
+    }
+}
+
+if (! function_exists('pdbk_badge')) {
+    /** Badge kecil "PDBK" di samping nama siswa berkebutuhan khusus (keterangan muncul saat disorot). */
+    function pdbk_badge(array $s): string
+    {
+        if (empty($s['is_pdbk'])) {
+            return '';
+        }
+        $note = trim((string) ($s['pdbk_note'] ?? ''));
+
+        return ' <span class="pdbk-badge" title="' . esc('Peserta Didik Berkebutuhan Khusus' . ($note !== '' ? ': ' . $note : ''), 'attr') . '">PDBK</span>';
     }
 }
 

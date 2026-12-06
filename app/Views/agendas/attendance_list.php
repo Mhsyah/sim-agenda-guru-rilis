@@ -21,7 +21,7 @@ $needClass ??= false;
                 <li class="att-row<?= trim((string) ($s['notes'] ?? '')) !== '' ? ' has-note' : '' ?>" data-status="<?= esc($s['status'], 'attr') ?>" data-name="<?= esc(mb_strtolower($s['full_name']), 'attr') ?>">
                     <span class="att-no" aria-hidden="true"><?= $i + 1 ?></span>
                     <div class="min-w-0 flex-1">
-                        <span class="att-name" id="att-name-<?= $sid ?>" title="<?= esc($s['full_name'], 'attr') ?>"><?= esc($s['full_name']) ?></span>
+                        <span class="att-name" id="att-name-<?= $sid ?>" title="<?= esc($s['full_name'], 'attr') ?>"><?= esc($s['full_name']) ?></span><?= pdbk_badge($s) ?>
                         <?php if ($s['source'] === 'synced' && $s['status'] !== 'H'): ?>
                             <span class="att-synced">dari agenda lain hari ini</span>
                         <?php endif ?>

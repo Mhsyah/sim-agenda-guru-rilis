@@ -42,6 +42,7 @@ class Students extends CrudController
             // Guru: hanya kelas yang diajar; admin: semua kelas + "Belum ditempatkan"
             'class_group_id' => ['label' => 'Kelas', 'options' => Lookup::teachingClassIds() !== null ? Lookup::teachingClasses() : Lookup::classes() + ['none' => 'Belum ditempatkan'], 'custom' => true],
             'status'         => ['label' => 'Status', 'options' => student_statuses()],
+            'is_pdbk'        => ['label' => 'PDBK', 'options' => ['1' => 'PDBK saja', '0' => 'Non-PDBK']],
         ];
     }
 
@@ -72,6 +73,8 @@ class Students extends CrudController
             'gender'         => ['label' => 'Jenis kelamin', 'type' => 'select', 'options' => ['L' => 'Laki-laki', 'P' => 'Perempuan'], 'rules' => 'permit_empty|in_list[L,P]', 'empty' => '— Pilih —'],
             'birth_date'     => ['label' => 'Tanggal lahir', 'type' => 'date', 'rules' => 'permit_empty|valid_date[Y-m-d]', 'help' => 'Opsional.'],
             'status'         => ['label' => 'Status', 'type' => 'select', 'options' => student_statuses(), 'rules' => 'required|in_list[aktif,pindah,lulus,nonaktif]', 'default' => 'aktif'],
+            'is_pdbk'        => ['label' => 'Peserta Didik Berkebutuhan Khusus (PDBK/ABK)', 'type' => 'checkbox'],
+            'pdbk_note'      => ['label' => 'Keterangan kebutuhan (opsional)', 'rules' => 'permit_empty|max_length[150]', 'placeholder' => 'mis. lamban belajar, autis ringan', 'help' => 'Hanya terlihat oleh guru & admin; dipakai agar guru memperhatikan pendampingan.'],
             'class_group_id' => ['label' => 'Kelas (tahun ajaran aktif)', 'type' => 'select', 'options' => Lookup::classes(), 'rules' => 'permit_empty|is_natural_no_zero', 'empty' => '— Belum ditempatkan —', 'virtual' => true],
         ];
     }
@@ -90,7 +93,7 @@ class Students extends CrudController
     {
         return [
             'nis'        => 'NIS',
-            'full_name'  => ['label' => 'Nama', 'class' => 'col-main', 'fn' => static fn ($r) => '<strong>' . esc($r['full_name']) . '</strong>' . ($r['nisn'] ? '<span class="block text-xs text-muted">NISN ' . esc($r['nisn']) . '</span>' : '')],
+            'full_name'  => ['label' => 'Nama', 'class' => 'col-main', 'fn' => static fn ($r) => '<strong>' . esc($r['full_name']) . '</strong>' . pdbk_badge($r) . ($r['nisn'] ? '<span class="block text-xs text-muted">NISN ' . esc($r['nisn']) . '</span>' : '')],
             'gender'     => 'L/P',
             'class_name' => ['label' => 'Kelas', 'fn' => static fn ($r) => $r['class_name'] ? esc($r['class_name']) : badge('Belum ditempatkan', 'warning')],
             'status'     => ['label' => 'Status', 'fn' => static fn ($r) => badge(student_statuses()[$r['status']] ?? $r['status'], $r['status'] === 'aktif' ? 'success' : 'neutral')],

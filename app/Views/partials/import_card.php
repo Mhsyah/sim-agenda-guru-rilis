@@ -39,8 +39,8 @@
         <?php endif ?>
         <label class="imp-drop">
             <?= icon('upload', 'size-5') ?>
-            <span><b data-imp-fname>Pilih file CSV</b><small>Excel → Simpan sebagai CSV · maks. 2 MB</small></span>
-            <input class="sr-only" type="file" name="csv" accept=".csv,text/csv" required data-imp-file>
+            <span><b data-imp-fname>Pilih file CSV atau Excel</b><small>.csv atau .xlsx (lembar pertama) · maks. 2 MB</small></span>
+            <input class="sr-only" type="file" name="csv" accept=".csv,text/csv,.xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" required data-imp-file>
         </label>
         <div class="imp-actions">
             <button class="btn btn-primary"><?= icon('search', 'size-4') ?> Periksa &amp; pratinjau</button>
