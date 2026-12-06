@@ -11,6 +11,13 @@ class Changelog
     /** @var list<array{version: string, date: string, notes: list<string>}> */
     public static array $releases = [
         [
+            'version' => '0.4.6',
+            'date'    => '2026-12-06',
+            'notes'   => [
+                'Perbaikan: tulisan di Riwayat agenda tidak lagi keluar dari kartu; uraian panjang diringkas dua baris (kalender, dashboard guru, halaman aktivitas).',
+            ],
+        ],
+        [
             'version' => '0.4.5',
             'date'    => '2026-12-06',
             'notes'   => [
