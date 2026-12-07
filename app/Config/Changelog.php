@@ -11,6 +11,13 @@ class Changelog
     /** @var list<array{version: string, date: string, notes: list<string>}> */
     public static array $releases = [
         [
+            'version' => '0.6.2',
+            'date'    => '2026-12-07',
+            'notes'   => [
+                'Status Sistem: kartu "Update Tersedia" berisi keterangan fitur versi baru dan tombol Update Sekarang langsung di panel Versi aplikasi; juga muncul di daftar "perlu perhatian".',
+            ],
+        ],
+        [
             'version' => '0.6.1',
             'date'    => '2026-12-07',
             'notes'   => [

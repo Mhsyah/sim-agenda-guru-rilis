@@ -37,6 +37,9 @@ $srv      = array_column(array_map(static fn ($r) => [$r[0], $r[1]], $server), 1
 $badDirs  = array_values(array_filter($dirs, static fn ($d) => ! $d[1]));
 // Hanya hal yang perlu ditindaklanjuti
 $attention = [];
+if ($availUpd = \App\Libraries\AppUpdate::available(\App\Libraries\AppUpdate::state())) {
+    $attention[] = ['warning', 'Update tersedia: v' . $availUpd['version'] . ' — lihat keterangan & tombol Update Sekarang di panel Versi aplikasi.', '#ss-upd-h', 'Update'];
+}
 if ($lastBackupAge === null) {
     $attention[] = ['danger', 'Belum ada backup data.', site_url('settings/backup'), 'Buat backup'];
 } elseif ($lastBackupAge > 7) {
@@ -306,11 +309,20 @@ $when = static fn ($ts) => fmt_date(date('Y-m-d', (int) $ts)) . ', ' . date('H:i
         <p class="ss-ver-num">v<?= esc(app_version()) ?></p>
         <?php if ($curR): ?><p class="text-xs text-muted">Dirilis <?= fmt_date($curR['date']) ?></p><?php endif ?>
 
-        <?php if ($newV): ?>
-            <div class="ss-ver-new">
-                <p class="text-sm font-semibold">Versi <?= esc($newV['version']) ?> tersedia<?= $newV['date'] ? ' · ' . fmt_date($newV['date']) : '' ?></p>
-                <?php if ($newV['notes'] !== ''): ?><p class="ss-ver-notes"><?= esc($newV['notes']) ?></p><?php endif ?>
-                <?php if ($newV['url']): ?><a class="btn btn-primary btn-sm mt-2" href="<?= esc($newV['url'], 'attr') ?>" target="_blank" rel="noopener noreferrer"><?= icon('download', 'size-4') ?> Lihat di GitHub</a><?php endif ?>
+        <?php if ($newV): $blk = \App\Libraries\UpdateInstaller::blocker();
+            // Catatan rilis (baris/butir) diringkas menjadi satu paragraf: "Fitur A, Fitur B, …"
+            $items = array_values(array_filter(array_map(static fn ($l) => rtrim(trim(preg_replace('/^\s*(?:[-*•]|\d+[.)])\s*/u', '', $l)), ' .,;'), preg_split('/\r\n|\r|\n/', (string) $newV['notes'])),
+                static fn ($l) => $l !== '' && ! preg_match('/^#+\s|^v?\d+\.\d+(\.\d+)?$/i', $l))); ?>
+            <div class="ss-upd" role="status" aria-labelledby="ss-upd-h">
+                <p id="ss-upd-h" class="ss-upd-title">Update Tersedia: v<?= esc($newV['version']) ?><?= $newV['date'] ? ' <span>· ' . fmt_date($newV['date']) . '</span>' : '' ?></p>
+                <p class="ss-upd-notes"><?= $items ? esc(implode(', ', $items)) . '.' : 'Pembaruan aplikasi ke versi ' . esc($newV['version']) . '.' ?></p>
+                <form method="post" action="<?= site_url('system-status/update-install') ?>" data-progress="Memasang pembaruan — jangan tutup halaman"
+                      data-confirm="Pasang v<?= esc($newV['version'], 'attr') ?> sekarang? Database dibackup otomatis, berkas aplikasi diperbarui (writable/ dan .env tidak disentuh), lalu migrasi dijalankan." data-confirm-label="Ya, update sekarang">
+                    <?= csrf_field() ?>
+                    <button class="btn btn-primary ss-upd-btn" <?= $blk ? 'disabled' : '' ?>><?= icon('download', 'size-4') ?> Update Sekarang</button>
+                </form>
+                <?php if ($blk): ?><p class="ss-upd-foot"><?= esc($blk) ?></p><?php endif ?>
+                <p class="ss-upd-foot">*Database dibackup otomatis sebelum memasang. Muat ulang halaman (Ctrl+F5) bila versi belum berubah setelah proses selesai.<?php if ($newV['url']): ?> <a href="<?= esc($newV['url'], 'attr') ?>" target="_blank" rel="noopener noreferrer">Lihat di GitHub</a><?php endif ?></p>
             </div>
         <?php endif ?>
 
@@ -320,7 +332,7 @@ $when = static fn ($ts) => fmt_date(date('Y-m-d', (int) $ts)) . ', ' . date('H:i
                 <p class="ss-ver-notes">Versi masih v<?= esc(app_version()) ?>, tetapi kode di GitHub lebih baru.</p>
             </div>
         <?php endif ?>
-        <?php if ($newV || $ahead): $blk = \App\Libraries\UpdateInstaller::blocker(); ?>
+        <?php if (! $newV && $ahead): $blk = \App\Libraries\UpdateInstaller::blocker(); ?>
             <form method="post" action="<?= site_url('system-status/update-install') ?>" class="mt-3" data-progress="Memasang pembaruan — jangan tutup halaman"
                   data-confirm="Pasang pembaruan sekarang? Database dibackup otomatis, berkas aplikasi diperbarui (writable/ dan .env tidak disentuh), lalu migrasi dijalankan." data-confirm-label="Ya, pasang">
                 <?= csrf_field() ?>
