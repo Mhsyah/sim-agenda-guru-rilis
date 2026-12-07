@@ -139,8 +139,9 @@ final class Notifications
             }
         }
         // Kegiatan kalender 3 hari ke depan
-        foreach ($db->table('school_calendar_events')->where('start_date >=', $today)->where('start_date <=', date('Y-m-d', strtotime('+3 days')))
-            ->orderBy('start_date', 'ASC')->limit(5)->get()->getResultArray() as $e) {
+        foreach (array_slice(\App\Controllers\Calendar::uniqueEvents($db->table('school_calendar_events')->where('academic_year_id', (int) \App\Libraries\Period::yearId())
+            ->where('start_date >=', $today)->where('start_date <=', date('Y-m-d', strtotime('+3 days')))
+            ->orderBy('start_date', 'ASC')->limit(10)->get()->getResultArray()), 0, 5) as $e) {
             $out[] = self::item('event:' . $e['id'], 'calendar', 'info', $e['title'],
                 ($e['start_date'] === $today ? 'Hari ini' : fmt_date($e['start_date'])) . ($e['end_date'] !== $e['start_date'] ? ' – ' . fmt_date($e['end_date']) : ''), site_url('calendar'));
         }

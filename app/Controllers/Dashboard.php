@@ -74,9 +74,9 @@ class Dashboard extends BaseController
                 ->where('attendances.status !=', 'H')
                 ->orderBy('cg.name', 'ASC')->orderBy('s.full_name', 'ASC')->findAll(30);
 
-            $data['upcoming'] = (new CalendarEventModel())->where('end_date >=', $today)
-                ->where('start_date <=', date('Y-m-d', strtotime('+21 days')))
-                ->orderBy('start_date', 'ASC')->findAll(6);
+            $data['upcoming'] = array_slice(\App\Controllers\Calendar::uniqueEvents((new CalendarEventModel())->where('academic_year_id', (int) Period::yearId())
+                ->where('end_date >=', $today)->where('start_date <=', date('Y-m-d', strtotime('+21 days')))
+                ->orderBy('start_date', 'ASC')->findAll(12)), 0, 6);
 
             // Asesmen dengan nilai belum lengkap.
             if ($sid) {

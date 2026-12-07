@@ -11,6 +11,16 @@ class Changelog
     /** @var list<array{version: string, date: string, notes: list<string>}> */
     public static array $releases = [
         [
+            'version' => '0.6.1',
+            'date'    => '2026-12-07',
+            'notes'   => [
+                'Perbaikan: kalender guru tidak lagi menampilkan kegiatan sekolah ganda — kini sama dengan kalender admin (hanya tahun pelajaran aktif, kegiatan kembar tampil sekali); berlaku juga di dashboard & notifikasi.',
+                'Impor backup aktivitas e-Kinerja dari kalender guru: aktivitas mengajar menjadi agenda (kelas, mapel, jam pelajaran), aktivitas lain menjadi kegiatan di luar KBM sesuai tanggal & jam, dengan pratinjau di popup.',
+                'Tombol Cadangkan di kalender guru: unduh agenda & kegiatan bulan yang dibuka (Excel) yang dapat diimpor kembali.',
+                'Jenis kegiatan baru: Administrasi pembelajaran (modul, prota/promes, laporan).',
+            ],
+        ],
+        [
             'version' => '0.6.0',
             'date'    => '2026-12-07',
             'notes'   => [

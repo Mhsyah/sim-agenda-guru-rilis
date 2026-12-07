@@ -162,6 +162,11 @@ $routes->group('', ['filter' => 'auth:teacher'], static function (RouteCollectio
     $routes->get('agendas/(:num)/material', 'Agendas::material/$1');
     $crud($routes, 'agendas', 'Agendas');
     $routes->get('activities/(:num)/material', 'Activities::material/$1');
+    // Kalender guru: cadangan bulanan & impor backup aktivitas e-Kinerja
+    $routes->get('calendar/backup', 'AgendaBackup::backup');
+    $routes->get('calendar/import', 'AgendaBackup::importForm');
+    $routes->post('calendar/import', 'AgendaBackup::importPreview');
+    $routes->post('calendar/import/confirm', 'AgendaBackup::importConfirm');
     $crud($routes, 'activities', 'Activities');
 
     $routes->get('assessments/(:num)/scores', 'Assessments::scores/$1');

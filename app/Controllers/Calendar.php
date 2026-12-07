@@ -93,10 +93,11 @@ class Calendar extends CrudController
         $first = $month . '-01';
         $last  = date('Y-m-t', strtotime($first));
 
-        // Kegiatan yang beririsan dengan bulan ini (perbandingan tanggal portabel).
-        $events = (new CalendarEventModel())
+        // Kegiatan yang beririsan dengan bulan ini — hanya tahun pelajaran aktif (sama dengan kalender admin),
+        // dan kegiatan kembar (judul, tanggal, jenis sama) cukup tampil sekali.
+        $events = self::uniqueEvents((new CalendarEventModel())->where('academic_year_id', (int) Period::yearId())
             ->where('start_date <=', $last)->where('end_date >=', $first)
-            ->orderBy('start_date', 'ASC')->findAll();
+            ->orderBy('start_date', 'ASC')->orderBy('id', 'ASC')->findAll());
 
         $byDay = [];
         foreach ($events as $e) {
@@ -308,7 +309,22 @@ class Calendar extends CrudController
 
     public static function holidayOn(string $date): ?array
     {
-        return (new CalendarEventModel())->where('event_type', 'libur')
+        return (new CalendarEventModel())->where('academic_year_id', (int) Period::yearId())->where('event_type', 'libur')
             ->where('start_date <=', $date)->where('end_date >=', $date)->first();
+    }
+
+    /** Buang kegiatan kembar (judul tanpa beda huruf/spasi, tanggal mulai-selesai & jenis sama). */
+    public static function uniqueEvents(array $events): array
+    {
+        $seen = [];
+
+        return array_values(array_filter($events, static function ($e) use (&$seen) {
+            $k = mb_strtolower(preg_replace('/\s+/', ' ', trim((string) $e['title']))) . '|' . $e['start_date'] . '|' . $e['end_date'] . '|' . $e['event_type'];
+            if (isset($seen[$k])) {
+                return false;
+            }
+
+            return $seen[$k] = true;
+        }));
     }
 }

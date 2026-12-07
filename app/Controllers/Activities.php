@@ -31,6 +31,7 @@ class Activities extends CrudController
             'lomba'      => 'Lomba / pendampingan lomba',
             'panitia'    => 'Kepanitiaan',
             'dinas_luar' => 'Dinas luar',
+            'administrasi' => 'Administrasi pembelajaran (modul, prota/promes, laporan)',
             'lainnya'    => 'Lainnya',
         ],
     ];

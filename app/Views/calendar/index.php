@@ -71,6 +71,10 @@ $agInfo = [
         <?php if ($canEdit): ?><a class="btn btn-ghost" href="<?= site_url('calendar?month=' . $month) ?>"><?= icon('layers', 'size-4') ?> Tampilan tahun</a><?php endif ?>
         <a class="btn btn-ghost" href="<?= site_url('calendar?view=list') ?>"><?= icon('list', 'size-4') ?> Tampilan daftar</a>
         <button type="button" class="btn btn-ghost" data-print><?= icon('printer', 'size-4') ?> Cetak</button>
+        <?php if (\App\Libraries\Auth::isTeacher()): ?>
+            <a class="btn btn-ghost" href="<?= site_url('calendar/import?month=' . $month) ?>" data-ajax-dialog="<?= site_url('calendar/import?month=' . $month) ?>" title="Impor backup aktivitas e-Kinerja ke agenda"><?= icon('upload', 'size-4') ?> Impor</a>
+            <a class="btn btn-ghost" href="<?= site_url('calendar/backup?month=' . $month) ?>" title="Unduh agenda &amp; kegiatan bulan ini (Excel)"><?= icon('download', 'size-4') ?> Cadangkan</a>
+        <?php endif ?>
         <?php if ($canEdit): ?><a class="btn btn-primary" href="<?= site_url('calendar/new') ?>"><?= icon('plus', 'size-4') ?> Tambah kegiatan</a><?php endif ?>
     </div>
 </div>
@@ -254,5 +258,10 @@ $agInfo = [
     </dialog>
     <script type="application/json" id="cal-teach"><?= json_encode(['days' => $teach, 'events' => array_map(static fn ($d) => array_map(static fn ($e) => ['t' => $e['title'], 'k' => $e['event_type']], $d), array_map(static fn ($w) => $w, array_column(array_merge(...$weeks), 'events', 'date'))),
         'newUrl' => site_url('agendas/new'), 'actUrl' => site_url('activities/new')], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?></script>
+<?php endif ?>
+<?php if (\App\Libraries\Auth::isTeacher()): ?>
+<dialog id="ajax-dialog" class="class-dialog ajax-dialog" aria-labelledby="ajax-dialog-title">
+    <div data-ajax-body><p class="p-6 text-sm text-muted">Memuat…</p></div>
+</dialog>
 <?php endif ?>
 <?= $this->endSection() ?>
