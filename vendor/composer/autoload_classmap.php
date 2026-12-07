@@ -51,6 +51,7 @@ return array(
     'App\\Filters\\InstalledFilter' => $baseDir . '/app/Filters/InstalledFilter.php',
     'App\\Filters\\RateLimit' => $baseDir . '/app/Filters/RateLimit.php',
     'App\\Libraries\\AccountHistory' => $baseDir . '/app/Libraries/AccountHistory.php',
+    'App\\Libraries\\AchievementStats' => $baseDir . '/app/Libraries/AchievementStats.php',
     'App\\Libraries\\ActivityFeed' => $baseDir . '/app/Libraries/ActivityFeed.php',
     'App\\Libraries\\AppUpdate' => $baseDir . '/app/Libraries/AppUpdate.php',
     'App\\Libraries\\AtpOrder' => $baseDir . '/app/Libraries/AtpOrder.php',

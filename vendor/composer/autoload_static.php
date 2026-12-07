@@ -125,6 +125,7 @@ class ComposerStaticInit57ce60799ba55cf6ea289cc8133371a4
         'App\\Filters\\InstalledFilter' => __DIR__ . '/../..' . '/app/Filters/InstalledFilter.php',
         'App\\Filters\\RateLimit' => __DIR__ . '/../..' . '/app/Filters/RateLimit.php',
         'App\\Libraries\\AccountHistory' => __DIR__ . '/../..' . '/app/Libraries/AccountHistory.php',
+        'App\\Libraries\\AchievementStats' => __DIR__ . '/../..' . '/app/Libraries/AchievementStats.php',
         'App\\Libraries\\ActivityFeed' => __DIR__ . '/../..' . '/app/Libraries/ActivityFeed.php',
         'App\\Libraries\\AppUpdate' => __DIR__ . '/../..' . '/app/Libraries/AppUpdate.php',
         'App\\Libraries\\AtpOrder' => __DIR__ . '/../..' . '/app/Libraries/AtpOrder.php',

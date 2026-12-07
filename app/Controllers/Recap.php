@@ -25,9 +25,16 @@ class Recap extends BaseController
         }
 
         // Tab "Ketercapaian KKTP": siswa × TP semester aktif
-        $view = $this->request->getGet('view') === 'kktp' ? 'kktp' : 'nilai';
+        $view = in_array($this->request->getGet('view'), ['kktp', 'grafik'], true) ? (string) $this->request->getGet('view') : 'nilai';
         $kk   = $view === 'kktp' && $classId && $subjectId && Period::semesterId()
             ? \App\Libraries\KktpRecap::build((int) Period::yearId(), (int) Period::semesterId(), $classId, $subjectId, (int) \App\Libraries\Auth::id()) : null;
+        // Tab "Grafik": ketercapaian per bulan & per semester (kelas + mapel terpilih, tahun pelajaran aktif)
+        $chart = null;
+        if ($view === 'grafik' && $classId && $subjectId) {
+            $pairs = \App\Libraries\AchievementStats::pairs(['year' => (int) Period::yearId(), 'user' => \App\Libraries\Auth::isTeacher() ? (int) \App\Libraries\Auth::id() : null,
+                'classes' => [$classId], 'subjects' => [$subjectId]]);
+            $chart = ['monthly' => \App\Libraries\AchievementStats::monthly($pairs), 'semester' => \App\Libraries\AchievementStats::bySemester($pairs), 'semesters' => Lookup::semesters()];
+        }
 
         if ($recap && $this->request->getGet('format') === 'csv') {
             return $this->csv($recap, $classes[$classId] ?? '', $subjects[$subjectId] ?? '');
@@ -42,6 +49,7 @@ class Recap extends BaseController
             'recap'     => $recap,
             'view'      => $view,
             'kk'        => $kk,
+            'chart'     => $chart,
         ]);
     }
 

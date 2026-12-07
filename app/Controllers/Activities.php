@@ -61,6 +61,16 @@ class Activities extends CrudController
         return array_merge(...array_values(self::GROUPS));
     }
 
+    /** Label singkat jenis kegiatan untuk tabel & cetak (label lengkap tetap di formulir/saringan). */
+    public static function shortType(string $type): string
+    {
+        return [
+            'rapat' => 'Rapat', 'upacara' => 'Upacara/apel', 'piket' => 'Piket', 'pendampingan' => 'Pendampingan', 'ekskul' => 'Ekskul',
+            'walikelas' => 'Wali kelas', 'pelatihan' => 'Pelatihan', 'diklat' => 'Diklat/IHT', 'lomba' => 'Lomba', 'panitia' => 'Kepanitiaan',
+            'dinas_luar' => 'Dinas luar', 'administrasi' => 'Administrasi', 'lainnya' => 'Lainnya',
+        ][$type] ?? (self::types()[$type] ?? $type);
+    }
+
     /** Kelompok dari satu jenis kegiatan (untuk warna/rekap). */
     public static function groupOf(string $type): string
     {
@@ -105,7 +115,7 @@ class Activities extends CrudController
             'title' => ['label' => 'Kegiatan', 'class' => 'col-main', 'fn' => fn ($r) => '<strong>' . esc($r['title']) . '</strong>'
                 . ($r['location'] ? '<span class="block text-sm text-muted">' . esc($r['location']) . '</span>' : '')
                 . (! empty($r['material_file']) ? '<a class="mt-1 inline-flex items-center gap-1 text-xs font-semibold" target="_blank" rel="noopener" href="' . site_url('activities/' . $r['id'] . '/material') . '">' . icon('paperclip', 'size-3.5') . ' ' . excerpt((string) $r['material_name'], 40) . '</a>' : '')],
-            'type'  => ['label' => 'Jenis', 'fn' => static fn ($r) => '<span class="badge badge-info">' . esc(self::types()[$r['activity_type']] ?? $r['activity_type']) . '</span>'],
+            'type'  => ['label' => 'Jenis', 'fn' => static fn ($r) => '<span class="badge badge-info whitespace-nowrap" title="' . esc(self::types()[$r['activity_type']] ?? $r['activity_type'], 'attr') . '">' . esc(self::shortType($r['activity_type'])) . '</span>'],
             'desc'  => ['label' => 'Uraian', 'fn' => static fn ($r) => $r['description'] ? excerpt($r['description'], 80) : '<span class="text-muted">—</span>'],
         ];
     }

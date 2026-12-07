@@ -48,7 +48,7 @@ $has = static fn ($p) => in_array($p, $parts, true);
 </nav>
 <div class="mb-6 flex flex-wrap items-end justify-between gap-4 no-print">
     <div>
-        <h1 class="page-title"><?= esc($title) ?></h1>
+        <h1 class="page-title" data-print-title="<?= esc('Buku Jurnal ' . $subjectName . ' ' . $className . ' · Sem. ' . $semName . ' ' . $tp, 'attr') ?>"><?= esc($title) ?></h1>
         <p class="mt-2 max-w-2xl text-muted">Format buku agenda sekolah: sampul &amp; kesan kepala sekolah, jadwal mengajar, dan tabel agenda guru. Dicetak landscape dengan kop sekolah. Lengkapi data kop &amp; kepala sekolah di <a href="<?= site_url('settings/profile') ?>">Profil</a>.</p>
     </div>
     <button type="button" class="btn btn-primary" data-print><?= icon('printer', 'size-4') ?> Cetak / simpan PDF</button>
@@ -180,13 +180,24 @@ $has = static fn ($p) => in_array($p, $parts, true);
 </section>
 <?php endif ?>
 
-<?php if ($has('activity')): ?>
-<section class="paper sheet print-landscape" aria-label="Kegiatan di luar KBM">
+<?php if ($has('activity')):
+    // Satu lembar per bulan: penomoran mulai dari 1 tiap bulan, tiap bulan halaman baru
+    $byMonth = [];
+    foreach ($activities as $k) {
+        $byMonth[substr($k['activity_date'], 0, 7)][] = $k;
+    }
+    if (! $byMonth) {
+        $byMonth[substr((string) ($from ?? date('Y-m-d')), 0, 7)] = [];
+    }
+    foreach ($byMonth as $ym => $activities): ?>
+<section class="paper sheet print-landscape" aria-label="Kegiatan di luar KBM <?= esc(id_months()[(int) substr($ym, 5, 2)] . ' ' . substr($ym, 0, 4), 'attr') ?>">
     <?= view('partials/kop', ['profile' => $profile]) ?>
     <h2 class="sheet-title">KEGIATAN DI LUAR KEGIATAN BELAJAR MENGAJAR</h2>
+    <p class="sheet-sub">BULAN <?= esc(strtoupper(id_months()[(int) substr($ym, 5, 2)] . ' ' . substr($ym, 0, 4))) ?></p>
     <div class="meta-grid">
         <span>Nama Guru</span><span>: <?= esc($authUser['name'] ?? '') ?></span>
         <span>NIP</span><span>: <?= esc($authUser['nip'] ?? '') ?></span>
+        <span>Bulan</span><span>: <?= esc(id_months()[(int) substr($ym, 5, 2)] . ' ' . substr($ym, 0, 4)) ?></span>
         <span>Semester</span><span>: <?= esc($semName) ?></span>
         <span>T.P</span><span>: <?= esc($tp) ?></span>
     </div>
@@ -211,7 +222,7 @@ $has = static fn ($p) => in_array($p, $parts, true);
                     <td class="text-center"><?= $i + 1 ?>.</td>
                     <td class="whitespace-nowrap"><?= fmt_date($k['activity_date'], false, true) ?></td>
                     <td class="whitespace-nowrap"><?= esc(\App\Controllers\Activities::timeRange($k)) ?></td>
-                    <td><?= esc(\App\Controllers\Activities::types()[$k['activity_type']] ?? $k['activity_type']) ?></td>
+                    <td class="whitespace-nowrap"><?= esc(\App\Controllers\Activities::shortType($k['activity_type'])) ?></td>
                     <td><?= esc($k['title']) ?></td>
                     <td><?= esc((string) ($k['location'] ?? '')) ?></td>
                     <td class="cell-long"><?= nl2br(esc((string) ($k['description'] ?? ''))) ?></td>
@@ -226,5 +237,6 @@ $has = static fn ($p) => in_array($p, $parts, true);
     </div>
     <?php $sign() ?>
 </section>
+<?php endforeach ?>
 <?php endif ?>
 <?= $this->endSection() ?>

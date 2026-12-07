@@ -54,7 +54,7 @@ final class EkinerjaImport
         $year    = Period::get()['year'] ?? null;
         $yid     = (int) Period::yearId();
         $classes = [];
-        foreach ($db->table('class_groups')->select('id, name')->where('academic_year_id', $yid)->get()->getResultArray() as $c) {
+        foreach ($db->table('class_groups')->select('id, name, grade_level')->where('academic_year_id', $yid)->get()->getResultArray() as $c) {
             $classes[self::classKey($c['name'])] = $c;
         }
         $subjects = $db->table('subjects')->select('id, name, code')->get()->getResultArray();
@@ -135,7 +135,7 @@ final class EkinerjaImport
                     'user_id' => $userId, 'agenda_date' => $it['date'], 'semester_id' => $sem, 'class_group_id' => (int) $class['id'], 'subject_id' => (int) $subject['id'],
                     'topic' => mb_strimwidth($topic, 0, 200, '…'), 'activities' => $it['note'], 'status' => 'selesai', 'completion' => 'selesai',
                     'lesson_hours' => $hours ?: null, 'remarks' => mb_strimwidth('Impor e-Kinerja' . ($it['start'] ? ' · ' . $it['start'] . '–' . $it['end'] : ''), 0, 255),
-                ]];
+                ], ['grade' => (int) ($class['grade_level'] ?? 0), 'row' => count($rows)]];
                 $rows[] = $row;
 
                 continue;
@@ -144,7 +144,7 @@ final class EkinerjaImport
             $row['kind'] = 'kegiatan';
             $type        = $it['type'] && isset(Activities::types()[$it['type']]) ? $it['type'] : self::activityType($it);
             $title       = mb_strimwidth($it['note'] !== '' ? $it['note'] : $it['activity'], 0, 150, '…');
-            $row['target'] = Activities::types()[$type] ?? $type;
+            $row['target'] = Activities::shortType($type);
             $key = 'k|' . $it['date'] . '|' . $it['start'] . '|' . mb_strtolower($title);
             $q   = $db->table('teacher_activities')->where('user_id', $userId)->where('activity_date', $it['date'])->where('title', $title);
             $it['start'] ? $q->where('start_time', $it['start'] . ':00') : $q->where('start_time', null);
@@ -169,7 +169,148 @@ final class EkinerjaImport
             $rows[] = $row;
         }
 
-        return ['rows' => $rows, 'counts' => $counts, 'apply' => $apply];
+        self::planAgendas($apply, $rows, $userId);
+
+        return ['rows' => $rows, 'counts' => $counts, 'apply' => array_map(static fn ($x) => [$x[0], $x[1]], $apply)];
+    }
+
+    /**
+     * Lengkapi agenda impor: TP (No. KI/KD/TP), pertemuan ke, dan banyak pertemuan.
+     * - TP: teks materi dicocokkan dengan rumusan TP (mapel, tingkat, semester). Bila tidak ada yang mirip:
+     *   lanjut TP agenda sebelumnya di kelas itu; bila pertemuannya sudah habis (banyak pertemuan), TP berikutnya dalam urutan ATP.
+     * - Pertemuan ke: urutan agenda kelas & mapel itu dalam semester (agenda tersimpan + agenda impor sebelumnya).
+     * - Banyak pertemuan: alokasi waktu TP ÷ (jumlah jam pelajaran × 40 menit), dibulatkan ke atas.
+     */
+    private static function planAgendas(array &$apply, array &$rows, int $userId): void
+    {
+        $db    = db_connect();
+        $yid   = (int) Period::yearId();
+        $items = array_keys(array_filter($apply, static fn ($x) => $x[0] === 'agenda'));
+        usort($items, static fn ($a, $b) => strcmp($apply[$a][1]['agenda_date'], $apply[$b][1]['agenda_date']) ?: $a <=> $b);
+        $tpCache = [];
+        $last    = []; // kelas|mapel → [tp id, jumlah pertemuan TP itu]
+        $count   = []; // kelas|mapel|semester → jumlah agenda impor sebelumnya
+        foreach ($items as $idx) {
+            $d   = &$apply[$idx][1];
+            $g   = $apply[$idx][2]['grade'];
+            $ck  = $d['class_group_id'] . '|' . $d['subject_id'];
+            $tks = $d['subject_id'] . '|' . $g . '|' . $d['semester_id'];
+            $tps = $tpCache[$tks] ??= self::objectives($yid, (int) $d['subject_id'], $g, (int) $d['semester_id']);
+
+            // TP agenda sebelumnya di kelas ini (dari file, atau dari agenda tersimpan)
+            if (! isset($last[$ck])) {
+                $prev = $db->table('teaching_agendas')->select('learning_objective_id')->where('user_id', $userId)->where('class_group_id', $d['class_group_id'])
+                    ->where('subject_id', $d['subject_id'])->where('deleted_at', null)->where('learning_objective_id IS NOT NULL', null, false)
+                    ->where('agenda_date <', $d['agenda_date'])->orderBy('agenda_date', 'DESC')->get(1)->getRowArray();
+                $pid = $prev ? (int) $prev['learning_objective_id'] : null;
+                $used = $pid ? $db->table('teaching_agendas')->where('user_id', $userId)->where('class_group_id', $d['class_group_id'])
+                    ->where('learning_objective_id', $pid)->where('deleted_at', null)->countAllResults() : 0;
+                $last[$ck] = [$pid, $used];
+            }
+            $hoursN = self::hoursCount((string) $d['lesson_hours']);
+            $tp     = self::matchObjective((string) $d['topic'] . ' ' . (string) $d['activities'], $tps);
+            if (! $tp && $tps) {
+                [$pid, $used] = $last[$ck];
+                $pos = $pid !== null ? array_search($pid, array_column($tps, 'id'), true) : false;
+                if ($pos === false) {
+                    $tp = $tps[0];
+                } else {
+                    $plan = self::meetings($tps[$pos], $hoursN);
+                    $tp   = $plan !== null && $used >= $plan && isset($tps[$pos + 1]) ? $tps[$pos + 1] : $tps[$pos];
+                }
+            }
+            if ($tp) {
+                $d['learning_objective_id'] = (int) $tp['id'];
+                $d['meeting_total']         = self::meetings($tp, $hoursN);
+                $last[$ck] = [(int) $tp['id'], ($last[$ck][0] === (int) $tp['id'] ? $last[$ck][1] : 0) + 1];
+            }
+            // Pertemuan ke
+            $sk = $ck . '|' . $d['semester_id'];
+            $before = $db->table('teaching_agendas')->where('user_id', $userId)->where('class_group_id', $d['class_group_id'])->where('subject_id', $d['subject_id'])
+                ->where('semester_id', $d['semester_id'])->whereIn('status', ['selesai', 'terlambat'])->where('deleted_at', null)->where('agenda_date <', $d['agenda_date'])->countAllResults();
+            $count[$sk] = ($count[$sk] ?? 0) + 1;
+            $d['meeting_no'] = $before + $count[$sk];
+            if (! empty($d['meeting_total']) && $d['meeting_no'] > $d['meeting_total']) {
+                $d['meeting_total'] = null; // rencana TP tidak cocok dengan urutan pertemuan semester → biarkan kosong
+            }
+            $r = &$rows[$apply[$idx][2]['row']];
+            $r['target'] .= ($tp ? ' · ' . ($tp['code'] ?: 'TP') : '') . ' · Pert. ' . $d['meeting_no'] . (! empty($d['meeting_total']) ? '/' . $d['meeting_total'] : '');
+            unset($d, $r);
+        }
+    }
+
+    /** TP aktif untuk mapel, tingkat (atau semua tingkat), semester (atau keduanya), urut ATP. */
+    private static function objectives(int $yid, int $subjectId, int $grade, int $semId): array
+    {
+        $q = db_connect()->table('learning_objectives')->select('id, code, description, estimated_minutes, atp_order')
+            ->where('academic_year_id', $yid)->where('subject_id', $subjectId)->where('deleted_at', null)->where('is_active', 1);
+        if ($grade) {
+            $q->groupStart()->where('grade_level', $grade)->orWhere('grade_level', null)->groupEnd();
+        }
+        if ($semId) {
+            $q->groupStart()->where('semester_id', $semId)->orWhere('semester_id', null)->groupEnd();
+        }
+        $rows = $q->get()->getResultArray();
+        usort($rows, static fn ($a, $b) => [(int) ($a['atp_order'] ?? 9999)] <=> [(int) ($b['atp_order'] ?? 9999)] ?: strnatcasecmp((string) $a['code'], (string) $b['code']));
+
+        foreach ($rows as &$r) {
+            $r['id'] = (int) $r['id'];
+        }
+
+        return $rows;
+    }
+
+    /** TP paling mirip dengan teks materi (≥ 40% kata kunci materi ada di rumusan TP). */
+    private static function matchObjective(string $text, array $tps): ?array
+    {
+        $words = self::keywords($text);
+        if (! $words || ! $tps) {
+            return null;
+        }
+        $best = null;
+        $bestScore = 0.0;
+        foreach ($tps as $tp) {
+            $tw = self::keywords((string) $tp['description']);
+            if (! $tw) {
+                continue;
+            }
+            $hit   = count(array_intersect($words, $tw));
+            $score = $hit / min(count($words), count($tw));
+            if ($hit >= 2 && $score > $bestScore) {
+                $best      = $tp;
+                $bestScore = $score;
+            }
+        }
+
+        return $bestScore >= 0.4 ? $best : null;
+    }
+
+    /** @return list<string> kata kunci (huruf kecil, tanpa kata umum) */
+    private static function keywords(string $text): array
+    {
+        static $stop = ['dan', 'yang', 'dengan', 'untuk', 'dalam', 'pada', 'dari', 'atau', 'serta', 'kelas', 'materi', 'peserta', 'didik', 'siswa', 'mampu', 'dapat',
+            'melaksanakan', 'pembelajaran', 'tahun', 'pelajaran', 'semester', 'ganjil', 'genap', 'secara', 'tentang', 'melalui', 'sebagai', 'menggunakan', 'informatika'];
+        preg_match_all('/[a-z0-9]{3,}/', mb_strtolower($text), $m);
+
+        return array_values(array_unique(array_diff($m[0], $stop)));
+    }
+
+    private static function hoursCount(string $hours): int
+    {
+        if (! preg_match_all('/\d+/', $hours, $m)) {
+            return 0;
+        }
+        $n = array_map('intval', $m[0]);
+
+        return str_contains($hours, '-') && count($n) === 2 ? abs($n[1] - $n[0]) + 1 : count($n);
+    }
+
+    /** Banyak pertemuan dari alokasi TP (menit) ÷ durasi satu pertemuan (jam × 40 menit). */
+    private static function meetings(array $tp, int $hours): ?int
+    {
+        $min = (int) ($tp['estimated_minutes'] ?? 0);
+
+        return $min > 0 && $hours > 0 ? max(1, (int) ceil($min / ($hours * 40))) : null;
     }
 
     /** Simpan hasil pratinjau. @return array{agenda: int, kegiatan: int} */

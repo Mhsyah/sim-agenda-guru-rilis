@@ -750,6 +750,25 @@ var lf = rem.closest('form');
 if (lf) lf.addEventListener('submit', function () { try { rem.checked ? localStorage.setItem('ag-email', em.value.trim()) : localStorage.removeItem('ag-email'); } catch (e) {} });
 }
 d.addEventListener('click', function (e) { if (e.target.closest('[data-print]')) { e.preventDefault(); window.print(); } });
+(function () {
+var saved = null;
+window.addEventListener('beforeprint', function () {
+if (saved) return;
+saved = { title: d.title, url: location.href };
+var h = $('[data-print-title]') || $('.page-title') || $('.sheet-title');
+var t = h ? (h.getAttribute('data-print-title') || h.textContent) : d.title;
+t = t.replace(/\s+/g, ' ').trim();
+if (t.length > 70) t = t.slice(0, 67).trim() + '…';
+d.title = t;
+if (location.search && history.replaceState) { try { history.replaceState(history.state, '', location.pathname); } catch (er) {} }
+});
+window.addEventListener('afterprint', function () {
+if (!saved) return;
+d.title = saved.title;
+if (history.replaceState && saved.url !== location.href) { try { history.replaceState(history.state, '', saved.url); } catch (er) {} }
+saved = null;
+});
+})();
 d.addEventListener('keydown', function (e) {
 if (e.target.matches('input, textarea, select, [contenteditable]')) return;
 if (e.key === '/' ) { var s = $('input[type="search"]'); if (s) { e.preventDefault(); s.focus(); } }

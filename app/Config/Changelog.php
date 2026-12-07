@@ -11,6 +11,19 @@ class Changelog
     /** @var list<array{version: string, date: string, notes: list<string>}> */
     public static array $releases = [
         [
+            'version' => '0.8.0',
+            'date'    => '2026-12-07',
+            'notes'   => [
+                'Menu Laporan → Grafik & Statistik: ketercapaian siswa & nilai rata-rata per kelas, ketercapaian per capaian pembelajaran beserta daftar siswa yang belum tercapai, jumlah siswa & jenis kelamin per kelas, dan PDBK per jenjang; siap cetak.',
+                'Rekap Nilai: tab Grafik ketercapaian per bulan & per semester; cetak rekap memuat keterangan pengaturan & formula di bawah tabel serta tanda tangan guru mapel & kepala sekolah.',
+                'Cetak Nilai per Asesmen dan Daftar Siswa dirapikan (judul, identitas, keterangan, tanda tangan); Daftar Siswa menampilkan penanda PDBK yang tidak ikut tercetak.',
+                'Impor e-Kinerja: TP dicocokkan otomatis dari teks materi, pertemuan ke & banyak pertemuan terisi otomatis.',
+                'Kegiatan di luar KBM: jenis kegiatan ditampilkan ringkas; cetak Buku Jurnal bagian kegiatan dibuat satu lembar per bulan.',
+                'Header cetak browser diringkas: judul singkat dan alamat tanpa parameter panjang.',
+                'Perbaikan mode gelap: baris tabel yang disorot di lembar putih (Buku Jurnal, jadwal) tetap terang dan terbaca.',
+            ],
+        ],
+        [
             'version' => '0.6.2',
             'date'    => '2026-12-07',
             'notes'   => [

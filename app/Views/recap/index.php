@@ -1,7 +1,7 @@
 <?= $this->extend('layouts/app') ?>
 <?= $this->section('content') ?>
 <?php use App\Libraries\GradeCalculator; ?>
-<div class="mb-6 flex flex-wrap items-end justify-between gap-4">
+<div class="mb-6 flex flex-wrap items-end justify-between gap-4 no-print">
     <div>
         <h1 class="page-title"><?= esc($title) ?></h1>
         <p class="mt-2 text-muted"><?= esc(($period['year']['name'] ?? '') . ' · Semester ' . ($period['semester']['name'] ?? '')) ?></p>
@@ -27,19 +27,66 @@
     <button class="btn btn-primary">Tampilkan</button>
 </form>
 
-<?php $tabQ = static fn (string $v) => site_url('recap') . '?' . http_build_query(['class_group_id' => $classId, 'subject_id' => $subjectId] + ($v === 'kktp' ? ['view' => 'kktp'] : [])); ?>
+<?php $tabQ = static fn (string $v) => site_url('recap') . '?' . http_build_query(['class_group_id' => $classId, 'subject_id' => $subjectId] + ($v !== 'nilai' ? ['view' => $v] : [])); ?>
 <nav class="u-tabs ev-tabs mb-4 no-print" aria-label="Jenis rekap">
     <a href="<?= esc($tabQ('nilai'), 'attr') ?>" <?= ($view ?? 'nilai') === 'nilai' ? 'aria-current="page"' : '' ?>>Nilai akhir</a>
     <a href="<?= esc($tabQ('kktp'), 'attr') ?>" <?= ($view ?? '') === 'kktp' ? 'aria-current="page"' : '' ?>>Ketercapaian KKTP · Semester <?= esc($period['semester']['name'] ?? '') ?></a>
+    <a href="<?= esc($tabQ('grafik'), 'attr') ?>" <?= ($view ?? '') === 'grafik' ? 'aria-current="page"' : '' ?>>Grafik ketercapaian</a>
 </nav>
+<?php $printHead = static function (string $title) use ($classes, $classId, $subjects, $subjectId, $period) { ?>
+    <div class="print-title">
+        <h2><?= esc($title) ?></h2>
+        <div class="pt-meta">
+            <span>Kelas</span><span>: <?= esc($classes[$classId] ?? '') ?></span>
+            <span>Semester</span><span>: <?= esc($period['semester']['name'] ?? '') ?></span>
+            <span>Mata pelajaran</span><span>: <?= esc($subjects[$subjectId] ?? '') ?></span>
+            <span>Tahun pelajaran</span><span>: <?= esc($period['year']['name'] ?? '') ?></span>
+        </div>
+    </div>
+<?php }; ?>
 <?php if (($view ?? '') === 'kktp' && $kk !== null): ?>
+    <?php $printHead('Rekap Ketercapaian KKTP') ?>
     <?= view('recap/kktp', ['kk' => $kk]) ?>
+    <?= view('partials/print_sign', ['profile' => $profile, 'authUser' => $authUser]) ?>
+<?php elseif (($view ?? '') === 'grafik'): ?>
+    <?php $printHead('Grafik Ketercapaian Siswa') ?>
+    <?php if (! $chart): ?>
+        <div class="card"><p class="text-muted">Pilih kelas dan mata pelajaran.</p></div>
+    <?php else:
+        $mRows = [];
+        foreach ($chart['monthly'] as $ym => $g) {
+            $mRows[] = $g + ['label' => id_months()[(int) substr((string) $ym, 5, 2)] . ' ' . substr((string) $ym, 0, 4), 'sub' => 'rata-rata ' . fmt_num($g['avg'], 1)];
+        }
+        $sRows = [];
+        foreach ($chart['semesters'] as $sid => $sn) {
+            if (isset($chart['semester'][$sid])) {
+                $sRows[] = $chart['semester'][$sid] + ['label' => 'Semester ' . $sn, 'sub' => 'rata-rata ' . fmt_num($chart['semester'][$sid]['avg'], 1)];
+            }
+        } ?>
+        <div class="grid gap-5 lg:grid-cols-2">
+            <section class="card chart-card" aria-labelledby="ch-m">
+                <h2 id="ch-m" class="font-display text-lg font-bold">Ketercapaian per bulan</h2>
+                <p class="mb-4 text-sm text-muted">Persentase siswa yang rata-rata nilainya di atas tingkat Perlu bimbingan (interval KKTP), dari asesmen pada bulan tersebut.</p>
+                <?= view('partials/achieve_bars', ['rows' => $mRows, 'mode' => 'achieve', 'caption' => 'Ketercapaian siswa per bulan']) ?>
+            </section>
+            <section class="card chart-card" aria-labelledby="ch-s">
+                <h2 id="ch-s" class="font-display text-lg font-bold">Ketercapaian per semester</h2>
+                <p class="mb-4 text-sm text-muted">Dihitung dari semua asesmen pada semester itu (tahun pelajaran <?= esc($period['year']['name'] ?? '') ?>).</p>
+                <?= view('partials/achieve_bars', ['rows' => $sRows, 'mode' => 'achieve', 'caption' => 'Ketercapaian siswa per semester']) ?>
+            </section>
+        </div>
+        <div class="print-notes"><h3>Keterangan</h3><ol>
+            <li>Nilai tiap asesmen dinormalisasi ke skala 0–100; siswa “Tidak kumpul” mengikuti aturan asesmen (dihitung 0 atau diabaikan).</li>
+            <li>Tercapai = rata-rata nilai siswa di atas batas tingkat “Perlu bimbingan” pada interval KKTP TP yang diukur (bawaan 40).</li>
+        </ol></div>
+        <?= view('partials/print_sign', ['profile' => $profile, 'authUser' => $authUser]) ?>
+    <?php endif ?>
 <?php else: ?>
 <?php if (! $recap): ?>
     <div class="card"><p class="text-muted">Pilih kelas dan mata pelajaran. Pastikan kelas, mapel, dan semester aktif sudah dibuat.</p></div>
 <?php else: ?>
-    <p class="print-only mb-2 font-bold">Rekap nilai <?= esc($classes[$classId] ?? '') ?> · <?= esc($subjects[$subjectId] ?? '') ?></p>
-    <section class="card card-organic mb-5" aria-labelledby="formula-title">
+    <?php $printHead('Rekap Nilai') ?>
+    <section class="card card-organic mb-5 no-print" aria-labelledby="formula-title">
         <h2 id="formula-title" class="font-display text-lg font-bold">Formula yang digunakan</h2>
         <?php if (! $recap['config']): ?>
             <div class="alert alert-warning mt-3" role="status"><?= icon('alert', 'size-5 shrink-0') ?>
@@ -100,6 +147,22 @@
             </div>
         <?php endif ?>
     </section>
+    <div class="print-notes">
+        <h3>Keterangan pengaturan &amp; formula</h3>
+        <ol>
+            <?php if ($recap['config']): ?>
+                <li>Pengaturan bobot: <?= esc($recap['config']['name']) ?> · <?= esc(GradeCalculator::METHODS[$recap['method']] ?? $recap['method']) ?> · <?= esc(GradeCalculator::ROUNDING[$recap['rule']] ?? '') ?>.</li>
+                <li>Formula nilai akhir: <?= esc($recap['formula']) ?>.</li>
+                <?php if (! $recap['weightCheck']['valid']): ?><li>Total bobot aktif <?= fmt_num($recap['weightCheck']['sum']) ?>% (bukan 100%): semua hasil berlabel “Sementara”.</li><?php endif ?>
+            <?php else: ?>
+                <li>Belum ada pengaturan bobot aktif untuk kelas/mapel ini, sehingga nilai akhir belum dapat dihitung.</li>
+            <?php endif ?>
+            <li>Asesmen tercakup: <?= esc(implode(', ', array_map(static fn ($c) => $c . ' ' . count($recap['byType'][$c] ?? []) . ' asesmen', $recap['codes']))) ?>.</li>
+            <li>Nilai tiap asesmen dinormalisasi ke skala 0–100 terhadap nilai maksimumnya; nilai kosong tidak dihitung sebagai nol.</li>
+            <li>Final: total bobot 100% dan semua komponen lengkap. Sementara: dihitung dari komponen yang tersedia dengan bobot dinormalisasi.</li>
+        </ol>
+    </div>
+    <?= view('partials/print_sign', ['profile' => $profile, 'authUser' => $authUser]) ?>
 <?php endif ?>
 <?php endif ?>
 <?= $this->endSection() ?>

@@ -6,7 +6,7 @@ $val = static fn ($k) => (string) ($f[$k] ?? '');
 $q   = http_build_query(array_filter($f, static fn ($v) => $v !== '' && is_string($v)) + ['format' => 'csv']);
 ?>
 <nav class="mb-3 text-sm no-print" aria-label="Breadcrumb"><a href="<?= site_url('reports') ?>" class="inline-flex items-center gap-1"><?= icon('chevron-left', 'size-4') ?> Laporan</a></nav>
-<div class="mb-6 flex flex-wrap items-end justify-between gap-4">
+<div class="mb-6 flex flex-wrap items-end justify-between gap-4 <?= ! empty($printMeta) ? 'no-print' : '' ?>">
     <div>
         <h1 class="page-title"><?= esc($title) ?></h1>
         <p class="mt-2 text-muted"><?= esc($subtitle ?? $meta[1]) ?></p>
@@ -42,7 +42,15 @@ $q   = http_build_query(array_filter($f, static fn ($v) => $v !== '' && is_strin
     <?= view('partials/print_options', ['profile' => $profile], ['saveData' => false]) ?>
 </form>
 
-<p class="print-only mb-2 font-bold"><?= esc($title) ?><?= isset($subtitle) ? ' — ' . esc($subtitle) : '' ?></p>
+<?php if (! empty($printMeta)): ?>
+    <div class="print-title">
+        <h2><?= esc($printTitle ?? $meta[0]) ?></h2>
+        <div class="pt-meta"><?php foreach ($printMeta as [$ml, $mv]): ?><span><?= esc($ml) ?></span><span>: <?= esc((string) $mv) ?></span><?php endforeach ?></div>
+    </div>
+<?php else: ?>
+    <p class="print-only mb-2 font-bold"><?= esc($title) ?><?= isset($subtitle) ? ' — ' . esc($subtitle) : '' ?></p>
+<?php endif ?>
+<?php if (! empty($pdbkLegend)): ?><?= view('partials/pdbk_legend', ['note' => 'Penanda PDBK hanya tampil di layar; tidak ikut tercetak.']) ?><?php endif ?>
 <section class="card p-0 sm:p-0">
     <?php if (! $body): ?>
         <p class="p-6 text-muted"><?= esc($empty ?? 'Tidak ada data untuk filter ini.') ?></p>
@@ -53,12 +61,16 @@ $q   = http_build_query(array_filter($f, static fn ($v) => $v !== '' && is_strin
                 <thead><tr><?php foreach ($head as $h): ?><th scope="col"><?= esc($h) ?></th><?php endforeach ?></tr></thead>
                 <tbody>
                 <?php foreach ($body as $row): ?>
-                    <tr><?php foreach ($row as $cell): $txt = (string) ($cell ?? ''); ?><td class="whitespace-pre-line <?= mb_strlen($txt) > 40 ? 'cell-long' : '' ?>"><?= esc($txt) ?></td><?php endforeach ?></tr>
+                    <tr><?php foreach ($row as $cell): $txt = is_array($cell) ? (string) $cell['text'] : (string) ($cell ?? ''); ?><td class="whitespace-pre-line <?= mb_strlen($txt) > 40 ? 'cell-long' : '' ?>"><?= is_array($cell) ? $cell['html'] : esc($txt) ?></td><?php endforeach ?></tr>
                 <?php endforeach ?>
                 </tbody>
             </table>
         </div>
-        <p class="px-5 py-4 text-sm text-muted"><?= count($body) ?> baris</p>
+        <p class="px-5 py-4 text-sm text-muted no-print"><?= count($body) ?> baris</p>
     <?php endif ?>
 </section>
+<?php if (! empty($printNotes)): ?>
+    <div class="print-notes"><h3>Keterangan</h3><ol><?php foreach ($printNotes as $n): ?><li><?= esc($n) ?></li><?php endforeach ?></ol></div>
+<?php endif ?>
+<?php if (! empty($sign) && $body): ?><?= view('partials/print_sign', ['profile' => $profile, 'authUser' => $authUser, 'role' => \App\Libraries\Auth::isTeacher() ? 'Guru Mata Pelajaran' : 'Petugas']) ?><?php endif ?>
 <?= $this->endSection() ?>

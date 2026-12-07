@@ -1,4 +1,4 @@
-# Agenda Guru — paket rilis v0.6.2
+# Agenda Guru — paket rilis v0.8.0
 
 Repo ini hanya berisi paket rilis siap pakai (tanpa .env dan data sekolah).
 Pasang: unduh/clone, salin .env.example menjadi .env, buka aplikasi untuk wizard instalasi.

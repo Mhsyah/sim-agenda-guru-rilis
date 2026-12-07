@@ -18,6 +18,7 @@ use CodeIgniter\Exceptions\PageNotFoundException;
 class Reports extends BaseController
 {
     private const TYPES = [
+        'charts'     => ['Grafik & Statistik', 'Grafik ketercapaian siswa & nilai per kelas, ketercapaian per capaian pembelajaran (CP), jumlah siswa & jenis kelamin per kelas, dan PDBK per jenjang. Siap cetak.', 'chart'],
         'journal'    => ['Buku Jurnal Agenda Guru', 'Format buku agenda sekolah ber-kop: sampul & kesan kepala sekolah, jadwal mengajar, tabel agenda (a/s/i), tanda tangan.', 'book'],
         'agenda'     => ['Agenda/Jurnal', 'Jurnal mengajar per tanggal, kelas, mapel, dan semester.', 'pen'],
         'activities' => ['Kegiatan di Luar KBM', 'Rapat, upacara, piket, pendampingan, pelatihan, kepanitiaan, dan kegiatan lain per semester.', 'sparkle'],
@@ -45,6 +46,9 @@ class Reports extends BaseController
         if ($type === 'recap') {
             return redirect()->to(site_url('recap'));
         }
+        if ($type === 'charts') {
+            return $this->charts((array) $this->request->getGet());
+        }
 
         $f    = $this->request->getGet();
         // Isi cache pilihan lebih dulu: query lain di tengah query ber-alias merusak awalan tabel CI.
@@ -62,6 +66,43 @@ class Reports extends BaseController
         }
 
         return $this->render('reports/show', $data);
+    }
+
+    /** Grafik & statistik: guru = kelas & mapel yang diajar (asesmen miliknya); admin = semua. */
+    private function charts(array $f)
+    {
+        $teacher  = Auth::isTeacher();
+        $classes  = $teacher ? Lookup::teachingClasses() : Lookup::classes();
+        $subjects = $teacher ? Lookup::teachingSubjects() : Lookup::subjects(false);
+        $semId    = (int) ($f['semester_id'] ?? 0) ?: (int) Period::semesterId();
+        $subId    = isset($subjects[(int) ($f['subject_id'] ?? 0)]) ? (int) $f['subject_id'] : 0;
+        $classId  = isset($classes[(int) ($f['class_group_id'] ?? 0)]) ? (int) $f['class_group_id'] : 0;
+        $classIds = $classId ? [$classId] : array_map('intval', array_keys($classes));
+        $subIds   = $subId ? [$subId] : array_map('intval', array_keys($subjects));
+
+        $pairs   = \App\Libraries\AchievementStats::pairs(['year' => (int) Period::yearId(), 'semester' => $semId ?: null, 'user' => $teacher ? (int) Auth::id() : null,
+            'classes' => $classIds, 'subjects' => $subIds]);
+        $all     = \App\Libraries\AchievementStats::group($pairs, static fn () => 'all')['all'] ?? null;
+        $byClass = \App\Libraries\AchievementStats::byClass($pairs);
+        $byCp    = \App\Libraries\AchievementStats::byOutcome($pairs);
+        $cpLabel = \App\Libraries\AchievementStats::outcomeLabels(array_keys($byCp));
+        // Nama siswa yang belum tercapai per CP
+        $ids   = array_values(array_unique(array_merge(...array_map(static fn ($g) => $g['notStudents'], array_values($byCp) ?: [['notStudents' => []]]))));
+        $names = [];
+        if ($ids) {
+            foreach (db_connect()->table('students s')->select('s.id, s.full_name, cg.name AS class_name')
+                ->join('student_enrollments e', 'e.student_id = s.id AND e.academic_year_id = ' . (int) Period::yearId(), 'left')
+                ->join('class_groups cg', 'cg.id = e.class_group_id', 'left')->whereIn('s.id', $ids)->get()->getResultArray() as $r) {
+                $names[(int) $r['id']] = $r['full_name'] . ($r['class_name'] ? ' (' . $r['class_name'] . ')' : '');
+            }
+        }
+        Audit::log('view', 'report', null, null, ['type' => 'charts']);
+
+        return $this->render('reports/charts', [
+            'title' => 'Laporan Grafik & Statistik', 'f' => $f, 'classes' => $classes, 'subjects' => $subjects, 'semesters' => Lookup::semesters(),
+            'semId' => $semId, 'subId' => $subId, 'classId' => $classId, 'all' => $all, 'byClass' => $byClass, 'byCp' => $byCp, 'cpLabel' => $cpLabel, 'names' => $names,
+            'stats' => \App\Libraries\AchievementStats::students((int) Period::yearId(), $teacher || $classId ? $classIds : null),
+        ]);
     }
 
     private function reportAgenda(array $f): array
@@ -167,7 +208,7 @@ class Reports extends BaseController
     {
         $db = db_connect();
         $b  = $db->table('student_enrollments en')
-            ->select('s.nis, s.nisn, s.full_name, s.gender, s.status, cg.name AS class_name')
+            ->select('s.nis, s.nisn, s.full_name, s.gender, s.status, s.is_pdbk, s.pdbk_type, s.pdbk_note, cg.name AS class_name')
             ->join('students s', 's.id = en.student_id')
             ->join('class_groups cg', 'cg.id = en.class_group_id')
             ->where('en.academic_year_id', Period::yearId())
@@ -177,15 +218,26 @@ class Reports extends BaseController
         }
         $rows = $b->orderBy('cg.name', 'ASC')->orderBy('s.full_name', 'ASC')->get()->getResultArray();
         $body = [];
+        $csv  = [];
         foreach ($rows as $i => $r) {
-            $body[] = [$i + 1, $r['nis'], $r['nisn'], $r['full_name'], $r['gender'], $r['class_name'], student_statuses()[$r['status']] ?? $r['status']];
+            $status = student_statuses()[$r['status']] ?? $r['status'];
+            // Nama + penanda PDBK berwarna (tidak ikut tercetak)
+            $body[] = [$i + 1, $r['nis'], $r['nisn'], ['text' => $r['full_name'], 'html' => esc($r['full_name']) . pdbk_badge($r)], $r['gender'], $r['class_name'], $status];
+            $csv[]  = [$i + 1, $r['nis'], $r['nisn'], $r['full_name'], $r['gender'], $r['class_name'], $status, (int) $r['is_pdbk'] ? 'Ya' : ''];
         }
+        $l = count(array_filter($rows, static fn ($r) => strtoupper((string) $r['gender']) === 'L'));
+        $p = count($rows) - $l;
+        $cls = ! empty($f['class_group_id']) ? (Lookup::classes()[(int) $f['class_group_id']] ?? '') : 'Semua kelas';
 
         return [
-            'filters' => ['class_group_id'],
-            'head'    => ['No', 'NIS', 'NISN', 'Nama', 'L/P', 'Kelas', 'Status'],
-            'body'    => $body,
-            'csv'     => [['No', 'NIS', 'NISN', 'Nama', 'L/P', 'Kelas', 'Status'], $body],
+            'filters'    => ['class_group_id'],
+            'head'       => ['No', 'NIS', 'NISN', 'Nama', 'L/P', 'Kelas', 'Status'],
+            'body'       => $body,
+            'pdbkLegend' => (bool) array_filter($rows, static fn ($r) => (int) $r['is_pdbk']),
+            'printMeta'  => [['Kelas', $cls], ['Tahun pelajaran', Period::get()['year']['name'] ?? ''], ['Jumlah siswa', count($rows) . ' (L ' . $l . ', P ' . $p . ')'], ['Semester', Period::get()['semester']['name'] ?? '']],
+            'printNotes' => ['Daftar siswa aktif pada tahun pelajaran berjalan, diurutkan per kelas dan nama.', 'L = laki-laki, P = perempuan.'],
+            'sign'       => true,
+            'csv'        => [['No', 'NIS', 'NISN', 'Nama', 'L/P', 'Kelas', 'Status', 'PDBK'], $csv],
         ];
     }
 
@@ -207,14 +259,28 @@ class Reports extends BaseController
         $aid  = (int) ($f['assessment_id'] ?? array_key_first($opts));
         $aid  = isset($opts[$aid]) ? $aid : (int) array_key_first($opts); // asesmen di luar mapel yang diajarkan tidak bisa dibuka
         $body = [];
+        $csv  = [];
         $a    = $aid ? (new AssessmentModel())->where('user_id', Auth::id())->find($aid) : null;
+        $vals = [];
+        $pdbk = false;
         if ($a) {
             $scores = array_column((new ScoreModel())->where('assessment_id', $aid)->findAll(), null, 'student_id');
             foreach (RecapService::enrolledStudents((int) $a['class_group_id']) as $i => $st) {
-                $sc     = $scores[$st['id']] ?? null;
-                $body[] = [$i + 1, $st['nis'], $st['full_name'], $sc ? ((int) ($sc['is_missing'] ?? 0) ? 'Tidak kumpul' . (($a['missing_policy'] ?? 'nol') === 'nol' ? ' (0)' : '') : fmt_num($sc['score'])) : 'Belum diinput', $sc['notes'] ?? ''];
+                $sc   = $scores[$st['id']] ?? null;
+                $val  = $sc ? ((int) ($sc['is_missing'] ?? 0) ? 'Tidak kumpul' . (($a['missing_policy'] ?? 'nol') === 'nol' ? ' (0)' : '') : fmt_num($sc['score'])) : 'Belum diinput';
+                if ($sc && ! (int) ($sc['is_missing'] ?? 0)) {
+                    $vals[] = (float) $sc['score'];
+                }
+                $pdbk   = $pdbk || ! empty($st['is_pdbk']);
+                $body[] = [$i + 1, $st['nis'], ['text' => $st['full_name'], 'html' => esc($st['full_name']) . pdbk_badge($st)], $val, $sc['notes'] ?? ''];
+                $csv[]  = [$i + 1, $st['nis'], $st['full_name'], $val, $sc['notes'] ?? ''];
             }
         }
+        $info = $a ? db_connect()->table('assessments a')->select('t.code, t.name AS type_name, cg.name AS class_name, s.name AS subject_name')
+            ->join('assessment_types t', 't.id = a.assessment_type_id')->join('class_groups cg', 'cg.id = a.class_group_id')->join('subjects s', 's.id = a.subject_id')
+            ->where('a.id', $aid)->get()->getRowArray() : null;
+        $tpCodes = $a ? array_filter(array_column(db_connect()->table('assessment_objectives ao')->select('lo.code')->join('learning_objectives lo', 'lo.id = ao.learning_objective_id')
+            ->where('ao.assessment_id', $aid)->get()->getResultArray(), 'code')) : [];
 
         return [
             'filters'      => ['semester_id', 'assessment_id'],
@@ -224,7 +290,17 @@ class Reports extends BaseController
             'subtitle'     => $a ? ($opts[$aid] ?? '') . ' · Maks. ' . fmt_num($a['max_score']) : 'Belum ada asesmen pada semester ini.',
             'head'         => ['No', 'NIS', 'Nama', 'Nilai', 'Catatan'],
             'body'         => $body,
-            'csv'          => [['No', 'NIS', 'Nama', 'Nilai', 'Catatan'], $body],
+            'pdbkLegend'   => $pdbk,
+            'printTitle'   => 'Daftar Nilai Asesmen',
+            'printMeta'    => $a && $info ? [['Asesmen', $info['code'] . ' · ' . $a['title']], ['Kelas', $info['class_name']], ['Tanggal', fmt_date($a['assessment_date'], true)], ['Mata pelajaran', $info['subject_name']],
+                ['Nilai maksimum', fmt_num($a['max_score'])], ['TP diukur', $tpCodes ? implode(', ', $tpCodes) : '—']] : [],
+            'printNotes'   => $a ? [
+                'Jumlah siswa dinilai: ' . count($vals) . ' dari ' . count($body) . ($vals ? ' · rata-rata ' . fmt_num(array_sum($vals) / count($vals), 1) . ' · tertinggi ' . fmt_num(max($vals)) . ' · terendah ' . fmt_num(min($vals)) : '') . '.',
+                'Siswa tidak mengumpulkan: ' . strtolower(Assessments::MISSING_POLICIES[$a['missing_policy'] ?? 'nol'] ?? '') . '. “Belum diinput” berarti nilai belum diisi (bukan nol).',
+                'Nilai dalam skala 0–' . fmt_num($a['max_score']) . '; pada rekap dinormalisasi ke skala 0–100.',
+            ] : [],
+            'sign'         => (bool) $a,
+            'csv'          => [['No', 'NIS', 'Nama', 'Nilai', 'Catatan'], $csv],
         ];
     }
 
@@ -295,7 +371,7 @@ class Reports extends BaseController
         return [
             'filters' => ['semester_id', 'activity_type', 'from', 'to'],
             'head'    => ['Tanggal', 'Waktu', 'Jenis', 'Kegiatan', 'Tempat', 'Uraian / hasil'],
-            'body'    => array_map(static fn ($r) => [fmt_date($r['activity_date'], false, true), Activities::timeRange($r) ?: '—', $types[$r['activity_type']] ?? $r['activity_type'], $r['title'], $r['location'] ?: '—', $r['description'] ?: '—'], $rows),
+            'body'    => array_map(static fn ($r) => [fmt_date($r['activity_date'], false, true), Activities::timeRange($r) ?: '—', Activities::shortType($r['activity_type']), $r['title'], $r['location'] ?: '—', $r['description'] ?: '—'], $rows),
             'csv'     => [['Tanggal', 'Mulai', 'Selesai', 'Jenis', 'Kegiatan', 'Tempat', 'Uraian', 'Lampiran'],
                 array_map(static fn ($r) => [$r['activity_date'], $r['start_time'], $r['end_time'], $types[$r['activity_type']] ?? $r['activity_type'], $r['title'], $r['location'], $r['description'], $r['material_name']], $rows)],
         ];
