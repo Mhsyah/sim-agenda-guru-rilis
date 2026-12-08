@@ -72,7 +72,7 @@
         <select class="input h-9 min-h-0 w-auto py-1 text-sm" id="bulk-action" name="action" data-bulk-action>
             <option value="">— Pilih aksi —</option>
             <option value="delete">Hapus terpilih</option>
-            <?php if (! empty($bulk['pdbk'])): ?><option value="edit">Ubah status / PDBK…</option>
+            <?php if (! empty($bulk['pdbk'])): ?><option value="edit">Ubah status / PDBK…</option><option value="edit_type">Ubah jenis PDBK…</option>
             <?php elseif (! empty($bulk['statuses'])): ?><option value="status">Ubah status…</option><?php endif ?>
             <?php if (! empty($bulk['classes'])): ?><option value="class">Tempatkan ke kelas…</option><?php endif ?>
         </select>
@@ -90,7 +90,7 @@
                 <option value="0">PDBK: Bukan PDBK</option>
             </select>
             <label class="sr-only" for="bulk-e-type">Jenis PDBK</label>
-            <select class="input h-9 min-h-0 w-auto py-1 text-sm" id="bulk-e-type" name="e_pdbk_type" data-bulk-for="edit" hidden>
+            <select class="input h-9 min-h-0 w-auto py-1 text-sm" id="bulk-e-type" name="e_pdbk_type" data-bulk-for="edit edit_type" hidden>
                 <option value="">Jenis PDBK: tetap</option>
                 <option value="-">Jenis PDBK: kosongkan</option>
                 <?php foreach ($bulk['pdbk'] as $v => $l): ?><option value="<?= esc($v, 'attr') ?>">Jenis: <?= esc($l) ?></option><?php endforeach ?>

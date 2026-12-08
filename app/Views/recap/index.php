@@ -32,6 +32,7 @@
     <a href="<?= esc($tabQ('nilai'), 'attr') ?>" <?= ($view ?? 'nilai') === 'nilai' ? 'aria-current="page"' : '' ?>>Nilai akhir</a>
     <a href="<?= esc($tabQ('kktp'), 'attr') ?>" <?= ($view ?? '') === 'kktp' ? 'aria-current="page"' : '' ?>>Ketercapaian KKTP · Semester <?= esc($period['semester']['name'] ?? '') ?></a>
     <a href="<?= esc($tabQ('grafik'), 'attr') ?>" <?= ($view ?? '') === 'grafik' ? 'aria-current="page"' : '' ?>>Grafik ketercapaian</a>
+    <a href="<?= esc($tabQ('rapor'), 'attr') ?>" <?= ($view ?? '') === 'rapor' ? 'aria-current="page"' : '' ?>>Deskripsi rapor</a>
 </nav>
 <?php $printHead = static function (string $title) use ($classes, $classId, $subjects, $subjectId, $period) { ?>
     <div class="print-title">
@@ -47,6 +48,37 @@
 <?php if (($view ?? '') === 'kktp' && $kk !== null): ?>
     <?php $printHead('Rekap Ketercapaian KKTP') ?>
     <?= view('recap/kktp', ['kk' => $kk]) ?>
+    <?= view('partials/print_sign', ['profile' => $profile, 'authUser' => $authUser]) ?>
+<?php elseif (($view ?? '') === 'rapor'): ?>
+    <?php $printHead('Deskripsi Capaian Rapor') ?>
+    <section class="card mb-4 no-print text-sm">
+        <div class="flex flex-wrap items-start justify-between gap-3">
+            <p class="max-w-3xl text-muted">Deskripsi disusun otomatis dari tingkat ketercapaian KKTP tiap TP semester ini (asesmen yang terhubung ke TP; Asesmen Diagnostik tidak dihitung): TP dengan tingkat terbaik menjadi <strong>capaian tertinggi</strong>, TP tingkat Perlu bimbingan/Cukup menjadi <strong>perlu peningkatan</strong>. Periksa & sesuaikan sebelum disalin ke e-Rapor.</p>
+            <a class="btn btn-ghost btn-sm" href="<?= site_url('recap') . '?' . http_build_query(['class_group_id' => $classId, 'subject_id' => $subjectId, 'view' => 'rapor', 'format' => 'xlsx']) ?>"><?= icon('download', 'size-4') ?> Ekspor Excel</a>
+        </div>
+    </section>
+    <section class="card p-0 sm:p-0">
+        <?php if (! $desc || ! array_filter($desc, static fn ($d) => $d['high'] !== '' || $d['low'] !== '')): ?>
+            <p class="p-6 text-muted">Belum ada nilai asesmen yang terhubung ke TP pada semester ini, sehingga deskripsi belum dapat disusun. Hubungkan asesmen ke TP saat membuat asesmen.</p>
+        <?php else: ?>
+            <div class="table-wrap">
+                <table class="table text-sm" id="rapor-desc">
+                    <caption>Deskripsi capaian rapor</caption>
+                    <thead><tr><th scope="col" class="num">No</th><th scope="col">Nama siswa</th><th scope="col">Capaian tertinggi</th><th scope="col">Perlu peningkatan</th></tr></thead>
+                    <tbody>
+                    <?php foreach ($desc as $i => $d): ?>
+                        <tr>
+                            <td class="num"><?= $i + 1 ?></td>
+                            <td class="font-semibold"><?= esc($d['student']['full_name']) ?><?= pdbk_badge($d['student']) ?></td>
+                            <td class="cell-long"><?= $d['high'] !== '' ? esc($d['high']) . ' <button type="button" class="btn btn-ghost btn-sm no-print" data-copy-text="' . esc($d['high'], 'attr') . '" title="Salin">' . icon('copy', 'size-3.5') . '</button>' : '<span class="text-muted">—</span>' ?></td>
+                            <td class="cell-long"><?= $d['low'] !== '' ? esc($d['low']) . ' <button type="button" class="btn btn-ghost btn-sm no-print" data-copy-text="' . esc($d['low'], 'attr') . '" title="Salin">' . icon('copy', 'size-3.5') . '</button>' : '<span class="text-muted">—</span>' ?></td>
+                        </tr>
+                    <?php endforeach ?>
+                    </tbody>
+                </table>
+            </div>
+        <?php endif ?>
+    </section>
     <?= view('partials/print_sign', ['profile' => $profile, 'authUser' => $authUser]) ?>
 <?php elseif (($view ?? '') === 'grafik'): ?>
     <?php $printHead('Grafik Ketercapaian Siswa') ?>

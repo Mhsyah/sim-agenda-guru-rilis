@@ -170,9 +170,11 @@ class Students extends CrudController
                 $msg = 'Status ' . $n . ' siswa diubah menjadi ' . student_statuses()[$st] . '.';
                 break;
             case 'edit':
-                // Ubah status, PDBK, dan/atau jenis PDBK sekaligus; kolom yang dibiarkan "tetap" tidak diubah
-                $st   = (string) $this->request->getPost('e_status');
-                $pd   = (string) $this->request->getPost('e_pdbk');
+            case 'edit_type':
+                // Ubah status, PDBK, dan/atau jenis PDBK sekaligus; kolom yang dibiarkan "tetap" tidak diubah.
+                // "Ubah jenis PDBK…" hanya mengirim jenis (status & PDBK tetap).
+                $st   = $action === 'edit' ? (string) $this->request->getPost('e_status') : '';
+                $pd   = $action === 'edit' ? (string) $this->request->getPost('e_pdbk') : '';
                 $type = (string) $this->request->getPost('e_pdbk_type');
                 if (($st !== '' && ! isset(student_statuses()[$st])) || ! in_array($pd, ['', '0', '1'], true) || ($type !== '' && $type !== '-' && ! isset(pdbk_types()[$type]))) {
                     $db->transComplete();

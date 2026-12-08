@@ -23,6 +23,7 @@ final class AchievementStats
         $db = db_connect();
         $q  = $db->table('assessments a')->select('a.id, a.class_group_id, a.subject_id, a.assessment_date, a.semester_id, a.max_score, a.missing_policy, lo.kktp_intervals')
             ->join('learning_objectives lo', 'lo.id = a.learning_objective_id', 'left')
+            ->join('assessment_types t', 't.id = a.assessment_type_id')->where('t.code !=', 'DIAG') // diagnostik tidak dihitung
             ->where('a.academic_year_id', $scope['year'])->where('a.deleted_at', null);
         if (! empty($scope['semester'])) {
             $q->where('a.semester_id', (int) $scope['semester']);
@@ -56,7 +57,7 @@ final class AchievementStats
             $out[] = [
                 'aid' => (int) $a['id'], 'sid' => (int) $s['student_id'], 'class' => (int) $a['class_group_id'], 'subject' => (int) $a['subject_id'],
                 'date' => (string) $a['assessment_date'], 'semester' => (int) $a['semester_id'], 'score' => min(100.0, $score),
-                'limit' => self::limit($a['kktp_intervals']), 'gender' => (string) $s['gender'], 'tps' => $tps[(int) $a['id']] ?? [],
+                'limit' => self::limit($a['kktp_intervals']), 'gender' => (string) $s['gender'], 'tps' => $tps[(int) $a['id']] ?? [], 'intervals' => $a['kktp_intervals'],
             ];
         }
 
@@ -105,6 +106,34 @@ final class AchievementStats
                 }
             }
             $out[$k] = ['ok' => $ok, 'not' => $not, 'total' => $ok + $not, 'avg' => round($sum / max(1, $ok + $not), 1), 'notStudents' => $notList];
+        }
+
+        return $out;
+    }
+
+    /**
+     * Sebaran 4 tingkat KKTP (0 Perlu bimbingan … 3 Sangat baik) per kelompok, dari rata-rata nilai tiap siswa.
+     *
+     * @return array<string|int, array{levels: array<int, int>, total: int, ok: int}>
+     */
+    public static function levels(array $pairs, callable $keyFn): array
+    {
+        $acc = [];
+        foreach ($pairs as $p) {
+            $k = $keyFn($p);
+            if ($k !== null && $k !== '') {
+                $acc[$k][$p['sid']][] = $p;
+            }
+        }
+        $out = [];
+        foreach ($acc as $k => $students) {
+            $lv = [0, 0, 0, 0];
+            foreach ($students as $ps) {
+                $avg = array_sum(array_column($ps, 'score')) / count($ps);
+                $l   = Kktp::level($avg, $ps[0]['intervals'] ?? null);
+                $lv[(int) array_search($l['label'], Kktp::LEVELS, true)]++;
+            }
+            $out[$k] = ['levels' => $lv, 'total' => array_sum($lv), 'ok' => $lv[1] + $lv[2] + $lv[3]];
         }
 
         return $out;

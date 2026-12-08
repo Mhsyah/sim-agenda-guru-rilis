@@ -30,7 +30,7 @@ class GradingConfigs extends BaseController
             ->where('grading_configs.semester_id', Period::semesterId())
             ->orderBy('s.name', 'ASC')->findAll();
 
-        $types = Lookup::assessmentTypeRows();
+        $types = Lookup::gradedTypeRows();
         foreach ($rows as &$r) {
             $items = array_column((new GradingConfigItemModel())->where('grading_config_id', $r['id'])->findAll(), null, 'assessment_type_id');
             $w     = [];
@@ -82,7 +82,7 @@ class GradingConfigs extends BaseController
 
     private function form(?array $row, bool $needConfirm = false)
     {
-        $types    = Lookup::assessmentTypeRows();
+        $types    = Lookup::gradedTypeRows();
         $items    = $this->itemsOf($row);
         $defaults = ['TGS' => 20, 'UH' => 30, 'ATS' => 20, 'AAS' => 30];
         foreach ($types as &$t) {
@@ -127,7 +127,7 @@ class GradingConfigs extends BaseController
             return $this->back('Periksa kembali isian yang ditandai.', $this->validator->getErrors());
         }
 
-        $types   = Lookup::assessmentTypeRows();
+        $types   = Lookup::gradedTypeRows();
         $weights = (array) $this->request->getPost('weight');
         $enabled = (array) ($this->request->getPost('enabled') ?? []);
         $items   = [];

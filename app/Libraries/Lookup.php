@@ -228,6 +228,12 @@ final class Lookup
         return self::$memo[$key] = (new AssessmentTypeModel())->where('is_active', 1)->orderBy('sort_order', 'ASC')->findAll();
     }
 
+    /** Jenis asesmen yang dihitung ke nilai akhir & ketercapaian (tanpa Asesmen Diagnostik). @return list<array> */
+    public static function gradedTypeRows(): array
+    {
+        return array_values(array_filter(self::assessmentTypeRows(), static fn ($t) => $t['code'] !== 'DIAG'));
+    }
+
     /** TP dikelompokkan per mapel: subject_id => [label, items]. */
     public static function objectivesGrouped(): array
     {

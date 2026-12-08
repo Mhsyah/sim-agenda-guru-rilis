@@ -37,6 +37,8 @@ $group = static fn (string $t) => '<p class="nav-group"><span class="nav-group-t
             </div>
         </details>
         <?= $link('teacher-activities', 'Rekap Kegiatan Guru', 'sparkle') ?>
+        <?= $link('reports/charts', 'Grafik & Statistik', 'chart') ?>
+        <?= $link('reports/attention', 'Siswa Perlu Perhatian', 'alert') ?>
         <?php $acadOpen = url_is('academic-years*') || url_is('semesters*') || url_is('subjects*') || url_is('calendar*'); ?>
         <details class="nav-tree" <?= $acadOpen ? 'open' : '' ?>>
             <summary class="nav-link<?= $acadOpen ? ' is-parent' : '' ?>" title="Tahun Pelajaran"><?= icon('calendar', 'size-[1.1rem] shrink-0') ?><span class="nav-label truncate">Tahun Pelajaran</span><span class="nav-caret"><?= icon('chevron-down', 'size-4') ?></span></summary>

@@ -19,6 +19,7 @@ class Reports extends BaseController
 {
     private const TYPES = [
         'charts'     => ['Grafik & Statistik', 'Grafik ketercapaian siswa & nilai per kelas, ketercapaian per capaian pembelajaran (CP), jumlah siswa & jenis kelamin per kelas, dan PDBK per jenjang. Siap cetak.', 'chart'],
+        'attention'  => ['Siswa Perlu Perhatian', 'Siswa yang belum tercapai, sering alpa, atau PDBK beserta rencana tindak lanjut (remedial, pengayaan, konseling). Siap cetak & ekspor Excel.', 'alert'],
         'journal'    => ['Buku Jurnal Agenda Guru', 'Format buku agenda sekolah ber-kop: sampul & kesan kepala sekolah, jadwal mengajar, tabel agenda (a/s/i), tanda tangan.', 'book'],
         'agenda'     => ['Agenda/Jurnal', 'Jurnal mengajar per tanggal, kelas, mapel, dan semester.', 'pen'],
         'activities' => ['Kegiatan di Luar KBM', 'Rapat, upacara, piket, pendampingan, pelatihan, kepanitiaan, dan kegiatan lain per semester.', 'sparkle'],
@@ -48,6 +49,9 @@ class Reports extends BaseController
         }
         if ($type === 'charts') {
             return $this->charts((array) $this->request->getGet());
+        }
+        if ($type === 'attention') {
+            return $this->attention((array) $this->request->getGet());
         }
 
         $f    = $this->request->getGet();
@@ -96,6 +100,9 @@ class Reports extends BaseController
                 $names[(int) $r['id']] = $r['full_name'] . ($r['class_name'] ? ' (' . $r['class_name'] . ')' : '');
             }
         }
+        if (($f['format'] ?? '') === 'xlsx') {
+            return $this->chartsXlsx($classes, $byClass, $byCp, $cpLabel, $names, $semId);
+        }
         Audit::log('view', 'report', null, null, ['type' => 'charts']);
 
         return $this->render('reports/charts', [
@@ -103,6 +110,68 @@ class Reports extends BaseController
             'semId' => $semId, 'subId' => $subId, 'classId' => $classId, 'all' => $all, 'byClass' => $byClass, 'byCp' => $byCp, 'cpLabel' => $cpLabel, 'names' => $names,
             'stats' => \App\Libraries\AchievementStats::students((int) Period::yearId(), $teacher || $classId ? $classIds : null),
         ]);
+    }
+
+    /** Ekspor Excel: ketercapaian per kelas, per CP (dengan siswa belum tercapai), sebaran tingkat KKTP. */
+    private function chartsXlsx(array $classes, array $byClass, array $byCp, array $cpLabel, array $names, int $semId)
+    {
+        $rows = [['REKAP KETERCAPAIAN SISWA'], ['Tahun pelajaran', Period::get()['year']['name'] ?? '', 'Semester', Lookup::semesters()[$semId] ?? ''], [],
+            ['A. KETERCAPAIAN PER KELAS'], ['Kelas', 'Siswa dinilai', 'Tercapai', 'Belum tercapai', '% tercapai', 'Rata-rata nilai']];
+        foreach ($byClass as $cid => $g) {
+            $rows[] = [$classes[$cid] ?? ('#' . $cid), $g['total'], $g['ok'], $g['not'], $g['total'] ? round($g['ok'] / $g['total'] * 100) : 0, $g['avg']];
+        }
+        $rows[] = [];
+        $rows[] = ['B. KETERCAPAIAN PER CAPAIAN PEMBELAJARAN'];
+        $rows[] = ['CP / TP', 'Siswa dinilai', 'Tercapai', 'Belum tercapai', '% tercapai', 'Siswa belum tercapai'];
+        foreach ($byCp as $k => $g) {
+            $rows[] = [$cpLabel[$k] ?? (string) $k, $g['total'], $g['ok'], $g['not'], $g['total'] ? round($g['ok'] / $g['total'] * 100) : 0,
+                implode(', ', array_map(static fn ($id) => $names[$id] ?? ('#' . $id), $g['notStudents']))];
+        }
+        Audit::log('export', 'report', null, null, ['type' => 'charts', 'format' => 'xlsx']);
+
+        return $this->xlsx('rekap-ketercapaian-' . date('Ymd') . '.xlsx', $rows, 'Ketercapaian', [32, 14, 11, 15, 12, 60]);
+    }
+
+    /** Siswa perlu perhatian + rencana tindak lanjut (guru: kelas & mapel yang diajar; admin: semua). */
+    private function attention(array $f)
+    {
+        $teacher  = Auth::isTeacher();
+        $classes  = $teacher ? Lookup::teachingClasses() : Lookup::classes();
+        $subjects = $teacher ? Lookup::teachingSubjects() : Lookup::subjects(false);
+        $semId    = (int) ($f['semester_id'] ?? 0) ?: (int) Period::semesterId();
+        $classId  = isset($classes[(int) ($f['class_group_id'] ?? 0)]) ? (int) $f['class_group_id'] : 0;
+        $subId    = isset($subjects[(int) ($f['subject_id'] ?? 0)]) ? (int) $f['subject_id'] : 0;
+        $rows     = \App\Libraries\StudentAttention::build(['year' => (int) Period::yearId(), 'semester' => $semId, 'user' => $teacher ? (int) Auth::id() : null,
+            'classes' => $classId ? [$classId] : array_map('intval', array_keys($classes)),
+            'subjects' => $subId ? [$subId] : ($teacher ? array_map('intval', array_keys($subjects)) : null)]);
+        $only = (string) ($f['reason'] ?? '');
+        if (in_array($only, ['nilai', 'hadir', 'pdbk'], true)) {
+            $rows = array_values(array_filter($rows, static fn ($r) => in_array($only, array_column($r['reasons'], 0), true)));
+        }
+        if (($f['format'] ?? '') === 'xlsx') {
+            $x = [['SISWA PERLU PERHATIAN'], ['Tahun pelajaran', Period::get()['year']['name'] ?? '', 'Semester', Lookup::semesters()[$semId] ?? ''], [],
+                ['No', 'NIS', 'Nama siswa', 'Kelas', 'Alasan', 'Rencana tindak lanjut']];
+            foreach ($rows as $i => $r) {
+                $x[] = [$i + 1, (string) $r['student']['nis'], $r['student']['full_name'], $r['class'], implode('; ', array_column($r['reasons'], 1)),
+                    implode('; ', array_map(static fn ($fu) => (\App\Libraries\StudentAttention::KINDS[$fu['kind']] ?? $fu['kind']) . ($fu['followup_date'] ? ' ' . fmt_date($fu['followup_date']) : '')
+                        . ($fu['status'] === 'selesai' ? ' (selesai)' : '') . ($fu['note'] ? ': ' . $fu['note'] : ''), $r['followups']))];
+            }
+            Audit::log('export', 'report', null, null, ['type' => 'attention', 'format' => 'xlsx']);
+
+            return $this->xlsx('siswa-perlu-perhatian-' . date('Ymd') . '.xlsx', $x, 'Perlu perhatian', [6, 12, 32, 10, 46, 60]);
+        }
+
+        return $this->render('reports/attention', ['title' => 'Siswa Perlu Perhatian', 'f' => $f, 'rows' => $rows, 'classes' => $classes, 'subjects' => $subjects,
+            'semesters' => Lookup::semesters(), 'semId' => $semId, 'classId' => $classId, 'subId' => $subId, 'reason' => $only]);
+    }
+
+    private function xlsx(string $name, array $rows, string $sheet, array $widths)
+    {
+        $bold = array_keys(array_filter($rows, static fn ($r) => isset($r[0]) && is_string($r[0]) && (preg_match('/^[A-Z]\. |^[A-Z ]{6,}$/', $r[0]) || in_array($r[0], ['No', 'Kelas', 'CP / TP'], true))));
+
+        return $this->response->setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+            ->setHeader('Content-Disposition', 'attachment; filename="' . $name . '"')
+            ->setBody(\App\Libraries\XlsxWriter::build($rows, $sheet, $bold, $widths));
     }
 
     private function reportAgenda(array $f): array

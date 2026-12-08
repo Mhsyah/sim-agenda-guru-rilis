@@ -72,6 +72,7 @@ $agendaChart = '<p class="mb-3 text-sm text-muted">' . $sum . ' agenda tercatat 
         'aria' => 'Grafik batang jumlah agenda seluruh guru per minggu selama 8 minggu terakhir, total ' . $sum . ' agenda.']);
 ?>
 <?php if (! empty($quality)): ?><?= view('dashboard/quality', ['q' => $quality, 'trend' => $qtrend, 'agendaChart' => $agendaChart]) ?><?php endif ?>
+<?= view('dashboard/learning', ['L' => $learning]) ?>
 
 <div class="grid gap-5 xl:grid-cols-[minmax(0,1fr)_20rem]">
     <section class="card overflow-hidden p-0 sm:p-0" aria-labelledby="act-title">

@@ -240,7 +240,22 @@ class Dashboard extends BaseController
 
         $semId = (int) Period::semesterId();
 
+        // Data siswa per jenjang & kelas, PDBK per jenjang, ketercapaian 4 tingkat KKTP, siswa perlu perhatian
+        $stats    = $yid ? \App\Libraries\AchievementStats::students((int) $yid) : ['classes' => [], 'pdbk' => [], 'grades' => []];
+        $gradeOf  = array_column(array_map(static fn ($c) => ['id' => $c['id'], 'g' => $c['grade'] ? int_to_roman($c['grade']) : '—'], $stats['classes']), 'g', 'id');
+        $pairs    = $yid && $semId ? \App\Libraries\AchievementStats::pairs(['year' => (int) $yid, 'semester' => $semId]) : [];
+        $attn     = $yid && $semId && $stats['classes'] ? \App\Libraries\StudentAttention::build(['year' => (int) $yid, 'semester' => $semId, 'classes' => array_column($stats['classes'], 'id')]) : [];
+        $learning = [
+            'stats'  => $stats,
+            'levels' => \App\Libraries\AchievementStats::levels($pairs, static fn ($p) => $gradeOf[$p['class']] ?? null),
+            'all'    => \App\Libraries\AchievementStats::levels($pairs, static fn () => 'all')['all'] ?? null,
+            'attn'   => ['total' => count($attn), 'nilai' => count(array_filter($attn, static fn ($r) => in_array('nilai', array_column($r['reasons'], 0), true))),
+                'hadir' => count(array_filter($attn, static fn ($r) => in_array('hadir', array_column($r['reasons'], 0), true))),
+                'pdbk' => count(array_filter($attn, static fn ($r) => in_array('pdbk', array_column($r['reasons'], 0), true)))],
+        ];
+
         return $this->render('dashboard/admin', [
+            'learning' => $learning,
             'title'    => 'Dashboard',
             'quality'  => $semId ? \App\Libraries\DataQuality::forSemester($semId) : null,
             'qtrend'   => $semId ? \App\Libraries\DataQuality::trend($semId) : [],

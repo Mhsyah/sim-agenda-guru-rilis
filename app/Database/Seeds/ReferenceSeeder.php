@@ -14,6 +14,7 @@ class ReferenceSeeder extends Seeder
             ['code' => 'UH', 'name' => 'Ulangan Harian', 'sort_order' => 1],
             ['code' => 'ATS', 'name' => 'Asesmen Tengah Semester', 'sort_order' => 2],
             ['code' => 'AAS', 'name' => 'Asesmen Akhir Semester', 'sort_order' => 3],
+            ['code' => 'DIAG', 'name' => 'Asesmen Diagnostik (awal)', 'sort_order' => 9],
         ];
         foreach ($types as $t) {
             if (! $this->db->table('assessment_types')->where('code', $t['code'])->countAllResults()) {

@@ -25,8 +25,8 @@ class Recap extends BaseController
         }
 
         // Tab "Ketercapaian KKTP": siswa × TP semester aktif
-        $view = in_array($this->request->getGet('view'), ['kktp', 'grafik'], true) ? (string) $this->request->getGet('view') : 'nilai';
-        $kk   = $view === 'kktp' && $classId && $subjectId && Period::semesterId()
+        $view = in_array($this->request->getGet('view'), ['kktp', 'grafik', 'rapor'], true) ? (string) $this->request->getGet('view') : 'nilai';
+        $kk   = in_array($view, ['kktp', 'rapor'], true) && $classId && $subjectId && Period::semesterId()
             ? \App\Libraries\KktpRecap::build((int) Period::yearId(), (int) Period::semesterId(), $classId, $subjectId, (int) \App\Libraries\Auth::id()) : null;
         // Tab "Grafik": ketercapaian per bulan & per semester (kelas + mapel terpilih, tahun pelajaran aktif)
         $chart = null;
@@ -36,6 +36,21 @@ class Recap extends BaseController
             $chart = ['monthly' => \App\Libraries\AchievementStats::monthly($pairs), 'semester' => \App\Libraries\AchievementStats::bySemester($pairs), 'semesters' => Lookup::semesters()];
         }
 
+        // Tab "Deskripsi rapor": deskripsi capaian per siswa dari tingkat KKTP tiap TP
+        $desc = $view === 'rapor' && $kk !== null ? \App\Libraries\ReportDescription::build($kk) : null;
+        if ($desc !== null && $this->request->getGet('format') === 'xlsx') {
+            $rows = [['DESKRIPSI CAPAIAN RAPOR'], ['Kelas', $classes[$classId] ?? '', 'Mata pelajaran', $subjects[$subjectId] ?? ''],
+                ['Semester', Period::get()['semester']['name'] ?? '', 'Tahun pelajaran', Period::get()['year']['name'] ?? ''], [],
+                ['No', 'NIS', 'Nama siswa', 'Capaian tertinggi', 'Perlu peningkatan']];
+            foreach ($desc as $i => $d) {
+                $rows[] = [$i + 1, (string) $d['student']['nis'], $d['student']['full_name'], $d['high'], $d['low']];
+            }
+            \App\Libraries\Audit::log('export', 'report', null, null, ['type' => 'rapor', 'class' => $classId, 'subject' => $subjectId]);
+
+            return $this->response->setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+                ->setHeader('Content-Disposition', 'attachment; filename="deskripsi-rapor-' . url_title(($classes[$classId] ?? '') . ' ' . ($subjects[$subjectId] ?? ''), '-', true) . '.xlsx"')
+                ->setBody(\App\Libraries\XlsxWriter::build($rows, 'Deskripsi rapor', [0, 4], [6, 12, 30, 70, 60]));
+        }
         if ($recap && $this->request->getGet('format') === 'csv') {
             return $this->csv($recap, $classes[$classId] ?? '', $subjects[$subjectId] ?? '');
         }
@@ -50,6 +65,7 @@ class Recap extends BaseController
             'view'      => $view,
             'kk'        => $kk,
             'chart'     => $chart,
+            'desc'      => $desc,
         ]);
     }
 

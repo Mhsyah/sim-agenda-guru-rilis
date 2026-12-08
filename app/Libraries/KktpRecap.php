@@ -18,6 +18,7 @@ final class KktpRecap
         // Satu asesmen dapat mengukur beberapa TP: nilainya dihitung untuk setiap TP itu
         $assess = $db->table('assessments a')->select('a.id, a.max_score, a.missing_policy, ao.learning_objective_id, lo.code, lo.description, lo.kktp_intervals, lo.atp_order')
             ->join('assessment_objectives ao', 'ao.assessment_id = a.id')
+            ->join('assessment_types t', 't.id = a.assessment_type_id')->where('t.code !=', 'DIAG')
             ->join('learning_objectives lo', 'lo.id = ao.learning_objective_id')
             ->where('a.user_id', $userId)->where('a.academic_year_id', $yearId)->where('a.semester_id', $semesterId)
             ->where('a.class_group_id', $classId)->where('a.subject_id', $subjectId)->where('a.deleted_at', null)

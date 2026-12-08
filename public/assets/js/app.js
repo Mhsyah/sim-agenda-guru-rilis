@@ -336,10 +336,32 @@ if (my !== seq || manual) return;
 var ids = (j.ids || []).map(String);
 $$('input[type="checkbox"]', box).forEach(function (c) { if (c.value) c.checked = ids.indexOf(c.value) !== -1; });
 if (note) { note.textContent = j.note || ''; note.hidden = !j.note; }
+box.dispatchEvent(new Event('cbx:sync'));
 }).catch(function () {});
 }
 names.forEach(function (n) { var el = d.getElementById('f-' + n); if (el) el.addEventListener('change', run); });
 if (!box.hasAttribute('data-suggest-edit')) run();
+});
+/* ---------------------------------------------------------------- Pilihan centang ringkas (TP asesmen)
+Satu baris per TP; bila ada yang dicentang, TP lain disembunyikan di balik tombol "Tampilkan semua". */
+$$('[data-compact]').forEach(function (box) {
+var btn = d.createElement('button'), open = false;
+btn.type = 'button'; btn.className = 'cbx-more';
+var groups = $$('[data-group]', box), lastG = groups[groups.length - 1];
+if (lastG) lastG.parentNode.insertBefore(btn, lastG.nextSibling); else box.appendChild(btn);
+function sync() {
+var all = $$('[data-group]:not([hidden]) label.check', box), on = all.filter(function (l) { return $('input', l).checked; });
+var hide = !open && on.length > 0 && on.length < all.length;
+all.forEach(function (l) { l.classList.toggle('cbx-hide', hide && !$('input', l).checked); });
+btn.hidden = !(on.length > 0 && on.length < all.length);
+btn.textContent = open ? 'Sembunyikan TP yang tidak dipilih' : 'Pilih TP lain (' + (all.length - on.length) + ' lagi)';
+}
+btn.addEventListener('click', function () { open = !open; sync(); });
+box.addEventListener('change', function (e) { if (e.target.type === 'checkbox') setTimeout(sync, 0); });
+box.addEventListener('cbx:sync', sync);
+var sub = d.getElementById('f-' + box.getAttribute('data-filter-by'));
+if (sub) sub.addEventListener('change', function () { setTimeout(sync, 0); });
+sync();
 });
 $$('[data-show-field]').forEach(function (box) {
 var src = d.getElementById('f-' + box.getAttribute('data-show-field'));
@@ -655,7 +677,7 @@ items.forEach(function (c) { var tr = c.closest('tr'); if (tr) tr.classList.togg
 items.forEach(function (c) { c.addEventListener('change', syncBulk); });
 if (all) all.addEventListener('change', function () { items.forEach(function (c) { c.checked = all.checked; }); syncBulk(); });
 act.addEventListener('change', function () {
-$$('[data-bulk-for]', bulk).forEach(function (el) { el.hidden = el.getAttribute('data-bulk-for') !== act.value; });
+$$('[data-bulk-for]', bulk).forEach(function (el) { el.hidden = el.getAttribute('data-bulk-for').split(' ').indexOf(act.value) === -1; });
 });
 $('[data-bulk-clear]', bulk).addEventListener('click', function () { items.forEach(function (c) { c.checked = false; }); syncBulk(); });
 bulk.addEventListener('submit', function (e) {
@@ -1229,6 +1251,15 @@ b.setAttribute('aria-label', show ? 'Sembunyikan kata sandi' : 'Tampilkan kata s
 inp.focus();
 });
 wrap.appendChild(b);
+});
+d.addEventListener('click', function (e) {
+var b = e.target.closest('[data-copy-text]'); if (!b) return;
+var txt = b.getAttribute('data-copy-text'), o = b.innerHTML;
+var done = function () { b.textContent = 'Tersalin'; setTimeout(function () { b.innerHTML = o; }, 1400); };
+if (navigator.clipboard && window.isSecureContext) { navigator.clipboard.writeText(txt).then(done); return; }
+var ta = d.createElement('textarea'); ta.value = txt; ta.style.position = 'fixed'; ta.style.opacity = '0'; d.body.appendChild(ta); ta.select();
+try { d.execCommand('copy'); done(); } catch (x) {}
+d.body.removeChild(ta);
 });
 d.addEventListener('click', function (e) {
 var b = e.target.closest('[data-copy]'); if (!b) return;

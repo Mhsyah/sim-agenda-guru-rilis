@@ -58,7 +58,7 @@ class Assessments extends CrudController
         $counts = array_column($q->groupBy('assessment_type_id')->get()->getResultArray(), 'n', 'assessment_type_id');
         $tabs   = [['code' => '', 'label' => 'Semua', 'n' => array_sum($counts)]];
         foreach (\App\Libraries\Lookup::assessmentTypeRows() as $t) {
-            $tabs[] = ['code' => $t['code'], 'label' => $t['code'] === 'TGS' ? 'Tugas Harian' : $t['code'], 'title' => $t['name'], 'n' => (int) ($counts[$t['id']] ?? 0)];
+            $tabs[] = ['code' => $t['code'], 'label' => $t['code'] === 'TGS' ? 'Tugas Harian' : ($t['code'] === 'DIAG' ? 'Diagnostik' : $t['code']), 'title' => $t['name'], 'n' => (int) ($counts[$t['id']] ?? 0)];
         }
 
         return ['typeTabs' => $tabs, 'typeActive' => strtoupper((string) $this->request->getGet('type')), 'ajaxDialog' => true];
@@ -105,7 +105,7 @@ class Assessments extends CrudController
                 'showWhen' => ['assessment_type_id', self::titledTypeIds()]],
             'class_group_id'        => ['label' => 'Kelas', 'type' => 'select', 'options' => ($cls = Lookup::teachingClasses(isset($row['class_group_id']) ? (int) $row['class_group_id'] : null)), 'rules' => 'required|in_list[' . implode(',', array_keys($cls) ?: [0]) . ']', 'errors' => ['in_list' => 'Pilih kelas yang Anda ajar.'], 'empty' => '— Pilih kelas —'],
             'subject_id'            => ['label' => 'Mata pelajaran', 'type' => 'select', 'options' => Lookup::teachingSubjectsWith(isset($row['subject_id']) ? (int) $row['subject_id'] : null), 'rules' => 'required|is_natural_no_zero', 'empty' => '— Pilih mapel —'],
-            'objective_ids'         => ['label' => 'TP yang diukur (opsional, boleh lebih dari satu)', 'type' => 'checkboxes', 'groups' => Lookup::objectivesForSemester(null, $row ? self::objectivesOf((int) $row['id']) : []), 'filterBy' => 'subject_id', 'span' => 'full',
+            'objective_ids'         => ['label' => 'TP yang diukur (opsional, boleh lebih dari satu)', 'type' => 'checkboxes', 'groups' => Lookup::objectivesForSemester(null, $row ? self::objectivesOf((int) $row['id']) : []), 'filterBy' => 'subject_id', 'span' => 'full', 'compact' => true,
                 'suggestUrl' => site_url('assessments/suggest-tp') . ($row ? '?exclude=' . (int) $row['id'] : ''), 'suggestEdit' => (bool) $row,
                 'help' => 'TP dicentang otomatis dari agenda mengajar kelas & mapel ini (seperti daftar hadir di agenda); centangan tetap dapat diubah. Nilai asesmen dihitung untuk setiap TP yang dicentang pada rekap KKTP.'],
             'max_score'             => ['label' => 'Nilai maksimum', 'type' => 'number', 'rules' => 'required|decimal|greater_than[0]|less_than_equal_to[1000]', 'default' => 100, 'attrs' => ['min' => '0.01', 'step' => '0.01'], 'help' => 'Nilai dinormalisasi ke skala 0–100 saat rekap.'],

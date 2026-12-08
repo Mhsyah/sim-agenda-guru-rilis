@@ -28,7 +28,7 @@ final class RecapService
         if (! $config) {
             return [];
         }
-        $types = array_column(Lookup::assessmentTypeRows(), 'code', 'id');
+        $types = array_column(Lookup::gradedTypeRows(), 'code', 'id');
         $out   = [];
         foreach ((new GradingConfigItemModel())->where('grading_config_id', $config['id'])->findAll() as $it) {
             if ((int) $it['is_enabled'] && isset($types[$it['assessment_type_id']])) {
@@ -54,7 +54,7 @@ final class RecapService
     public static function build(int $yearId, int $semesterId, int $classId, int $subjectId, ?int $userId = null): array
     {
         $userId ??= Auth::id();
-        $types   = Lookup::assessmentTypeRows();
+        $types   = Lookup::gradedTypeRows(); // Asesmen Diagnostik tidak dihitung ke nilai akhir
         $typeMap = array_column($types, 'code', 'id');
         $names   = array_column($types, 'name', 'code');
         $config  = self::resolveConfig($yearId, $semesterId, $classId, $subjectId, $userId);

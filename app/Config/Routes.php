@@ -40,6 +40,13 @@ $crud = static function (RouteCollection $r, string $path, string $controller) u
 
 // ------------------------------------------------------------------ Semua pengguna terautentikasi
 $routes->group('', ['filter' => 'auth'], static function (RouteCollection $routes) {
+    // Admin & guru: grafik & statistik, siswa perlu perhatian, rencana tindak lanjut
+    $routes->get('reports/charts', 'Reports::show/charts');
+    $routes->get('reports/attention', 'Reports::show/attention');
+    $routes->get('followups/new', 'StudentFollowups::new');
+    $routes->post('followups', 'StudentFollowups::create');
+    $routes->post('followups/(:num)/status', 'StudentFollowups::toggle/$1');
+    $routes->post('followups/(:num)/delete', 'StudentFollowups::delete/$1');
     $routes->get('/', 'Dashboard::index');
     $routes->post('period', 'AcademicYears::switch');
     $routes->post('preferences/theme', 'Settings::saveTheme');

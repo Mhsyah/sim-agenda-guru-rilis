@@ -11,6 +11,19 @@ class Changelog
     /** @var list<array{version: string, date: string, notes: list<string>}> */
     public static array $releases = [
         [
+            'version' => '0.9.0',
+            'date'    => '2026-12-08',
+            'notes'   => [
+                'Dashboard admin: siswa per jenjang (L/P), siswa per kelas, PDBK per jenjang, rekap ketercapaian per jenjang dalam 4 tingkat KKTP (Kurikulum Merdeka), dan ringkasan siswa perlu perhatian.',
+                'Siswa Perlu Perhatian (admin & guru): siswa belum tercapai, alpa 3 kali atau lebih, dan PDBK, lengkap dengan rencana tindak lanjut (remedial, pengayaan, pendampingan, konseling, komunikasi orang tua); siap cetak & ekspor Excel.',
+                'Rekap Nilai → Deskripsi rapor: deskripsi capaian tertinggi & perlu peningkatan per siswa disusun otomatis dari tingkat KKTP tiap TP; tombol salin dan ekspor Excel untuk e-Rapor.',
+                'Jenis asesmen baru: Asesmen Diagnostik (awal) untuk mengenali kesiapan murid; tidak dihitung ke nilai akhir maupun ketercapaian.',
+                'Ekspor Excel rekap ketercapaian di Laporan Grafik & Statistik; admin kini dapat membuka Grafik & Statistik dan Siswa Perlu Perhatian.',
+                'Pemilihan TP asesmen lebih sederhana: satu baris per TP dan hanya TP terpilih yang tampil; TP lain dibuka lewat tombol "Pilih TP lain".',
+                'Data Siswa (admin): aksi massal khusus "Ubah jenis PDBK" untuk mengganti jenis PDBK banyak siswa sekaligus tanpa mengubah status.',
+            ],
+        ],
+        [
             'version' => '0.8.2',
             'date'    => '2026-12-08',
             'notes'   => [

@@ -24,13 +24,15 @@ $sumL = array_sum(array_column($stats['classes'], 'L'));
 $sumP = array_sum(array_column($stats['classes'], 'P'));
 $sumPd = array_sum(array_column($stats['classes'], 'pdbk'));
 ?>
-<nav class="mb-3 text-sm no-print" aria-label="Breadcrumb"><a href="<?= site_url('reports') ?>" class="inline-flex items-center gap-1"><?= icon('chevron-left', 'size-4') ?> Laporan</a></nav>
+<?php if (\App\Libraries\Auth::isTeacher()): ?><nav class="mb-3 text-sm no-print" aria-label="Breadcrumb"><a href="<?= site_url('reports') ?>" class="inline-flex items-center gap-1"><?= icon('chevron-left', 'size-4') ?> Laporan</a></nav><?php endif ?>
 <div class="mb-6 flex flex-wrap items-end justify-between gap-4 no-print">
     <div>
         <h1 class="page-title" data-print-title="<?= esc('Grafik & Statistik · ' . $scopeTxt . ' · Sem. ' . $semName, 'attr') ?>"><?= esc($title) ?></h1>
         <p class="mt-2 text-muted"><?= esc($scopeTxt) ?> · Semester <?= esc($semName) ?> · <?= esc($period['year']['name'] ?? '') ?></p>
     </div>
     <div class="flex gap-2 no-print">
+        <a class="btn btn-ghost" href="<?= site_url('reports/charts') . '?' . http_build_query(['semester_id' => $semId, 'class_group_id' => $classId ?: '', 'subject_id' => $subId ?: '', 'format' => 'xlsx']) ?>"><?= icon('download', 'size-4') ?> Ekspor Excel</a>
+        <a class="btn btn-ghost" href="<?= site_url('reports/attention') ?>"><?= icon('alert', 'size-4') ?> Siswa perlu perhatian</a>
         <button type="button" class="btn btn-primary" data-print><?= icon('printer', 'size-4') ?> Cetak</button>
     </div>
 </div>

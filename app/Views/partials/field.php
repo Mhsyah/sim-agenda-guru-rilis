@@ -30,7 +30,7 @@ $span    = ($f['span'] ?? '') === 'full' || in_array($type, ['textarea', 'checkb
     </div>
 <?php elseif ($type === 'checkboxes'): ?>
     <?php $checked = array_map('strval', (array) ($value ?: [])); ?>
-    <fieldset class="<?= $span ?> field" <?= isset($f['filterBy']) ? 'data-filter-by="' . esc($f['filterBy'], 'attr') . '"' : '' ?> <?= isset($f['suggestUrl']) ? 'data-suggest-url="' . esc($f['suggestUrl'], 'attr') . '"' . (! empty($f['suggestEdit']) ? ' data-suggest-edit' : '') : '' ?> <?= $desc ? 'aria-describedby="' . $desc . '"' : '' ?>>
+    <fieldset class="<?= $span ?> field" <?= isset($f['filterBy']) ? 'data-filter-by="' . esc($f['filterBy'], 'attr') . '"' : '' ?> <?= ! empty($f['compact']) ? 'data-compact' : '' ?> <?= isset($f['suggestUrl']) ? 'data-suggest-url="' . esc($f['suggestUrl'], 'attr') . '"' . (! empty($f['suggestEdit']) ? ' data-suggest-edit' : '') : '' ?> <?= $desc ? 'aria-describedby="' . $desc . '"' : '' ?>>
         <legend class="label mb-1"><?= esc($f['label']) ?></legend>
         <?php if (isset($f['suggestUrl'])): ?><p class="help suggest-note" data-suggest-note aria-live="polite" hidden></p><?php endif ?>
         <input type="hidden" name="<?= esc($name, 'attr') ?>[]" value="">
@@ -42,7 +42,7 @@ $span    = ($f['span'] ?? '') === 'full' || in_array($type, ['textarea', 'checkb
                 <div class="rounded-2xl border border-line p-3" data-group="<?= esc((string) $gid, 'attr') ?>">
                     <p class="mb-1 text-xs font-bold uppercase tracking-wide text-muted"><?= esc($g['label']) ?></p>
                     <?php foreach ($g['items'] as $v => $l): ?>
-                        <label class="check min-h-9">
+                        <label class="check <?= ! empty($f['compact']) ? 'cbx-line' : 'min-h-9' ?>" <?= ! empty($f['compact']) ? 'title="' . esc($l, 'attr') . '"' : '' ?>>
                             <input type="checkbox" name="<?= esc($name, 'attr') ?>[]" value="<?= esc((string) $v, 'attr') ?>" <?= in_array((string) $v, $checked, true) ? 'checked' : '' ?>>
                             <span class="text-sm"><?= esc($l) ?></span>
                         </label>
