@@ -30,8 +30,59 @@ final class SchemaRepair
         'updated_at'       => ['type' => 'DATETIME', 'null' => true],
     ];
 
-    /** Tabel yang bisa diperbaiki otomatis. */
-    private const REPAIRABLE = ['teacher_activities'];
+    public const STUDENT_FOLLOWUPS = [
+        'id'               => ['type' => 'INT', 'constraint' => 11, 'auto_increment' => true],
+        'user_id'          => ['type' => 'INT', 'constraint' => 11],
+        'student_id'       => ['type' => 'INT', 'constraint' => 11],
+        'academic_year_id' => ['type' => 'INT', 'constraint' => 11],
+        'semester_id'      => ['type' => 'INT', 'constraint' => 11, 'null' => true],
+        'subject_id'       => ['type' => 'INT', 'constraint' => 11, 'null' => true],
+        'kind'             => ['type' => 'VARCHAR', 'constraint' => 20],
+        'followup_date'    => ['type' => 'DATE', 'null' => true],
+        'note'             => ['type' => 'TEXT', 'null' => true],
+        'status'           => ['type' => 'VARCHAR', 'constraint' => 10, 'default' => 'rencana'],
+        'created_at'       => ['type' => 'DATETIME', 'null' => true],
+        'updated_at'       => ['type' => 'DATETIME', 'null' => true],
+    ];
+
+    /** Tabel yang bisa diperbaiki otomatis → [definisi kolom, indeks]. */
+    private const REPAIRABLE = ['teacher_activities', 'student_followups'];
+
+    private static function definition(string $table): array
+    {
+        return match ($table) {
+            'teacher_activities' => [self::TEACHER_ACTIVITIES, [['user_id', 'activity_date'], 'academic_year_id']],
+            'student_followups'  => [self::STUDENT_FOLLOWUPS, [['student_id', 'academic_year_id'], 'user_id']],
+        };
+    }
+
+    /** Buat tabel aplikasi (tanpa foreign key) bila belum ada; galat dari server ditampilkan apa adanya. */
+    public static function ensure(string $table, $forge = null, $db = null): bool
+    {
+        $db    ??= db_connect();
+        $forge ??= \Config\Database::forge($db);
+        if (self::has($table, $db)) {
+            return false;
+        }
+        [$fields, $keys] = self::definition($table);
+        $forge->addField($fields);
+        $forge->addPrimaryKey('id');
+        foreach ($keys as $k) {
+            $forge->addKey($k);
+        }
+        try {
+            $ok = $forge->createTable($table, true);
+        } catch (\Throwable $e) {
+            throw new RuntimeException('Tabel ' . $table . ' gagal dibuat: ' . $e->getMessage(), 0, $e);
+        }
+        if ($ok === false || ! self::has($table, $db)) {
+            $err = $db->error();
+
+            throw new RuntimeException('Tabel ' . $table . ' gagal dibuat' . (! empty($err['message']) ? ': ' . $err['message'] : '.'));
+        }
+
+        return true;
+    }
 
     private static function tables($db): array
     {
@@ -96,7 +147,7 @@ final class SchemaRepair
     {
         $made = [];
         foreach (self::missing() as $t) {
-            if ($t === 'teacher_activities' && self::ensureTeacherActivities()) {
+            if (self::ensure($t)) {
                 $made[] = $t;
             }
         }

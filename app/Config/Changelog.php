@@ -11,6 +11,13 @@ class Changelog
     /** @var list<array{version: string, date: string, notes: list<string>}> */
     public static array $releases = [
         [
+            'version' => '0.9.1',
+            'date'    => '2026-12-09',
+            'notes'   => [
+                'Perbaikan: tabel rencana tindak lanjut (student_followups) yang tidak terbuat di sebagian hosting kini dibuat ulang otomatis tanpa foreign key, sehingga galat "Table student_followups doesn\'t exist" hilang; halaman Siswa Perlu Perhatian tetap tampil meski tabel belum ada.',
+            ],
+        ],
+        [
             'version' => '0.9.0',
             'date'    => '2026-12-08',
             'notes'   => [

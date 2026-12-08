@@ -69,7 +69,8 @@ final class StudentAttention
 
         // 3) Rencana tindak lanjut tahun ini
         $fu = [];
-        foreach ($db->table('student_followups f')->select('f.*, u.name AS teacher_name, sb.name AS subject_name')
+        $hasFu = SchemaRepair::has('student_followups', $db);
+        foreach (! $hasFu ? [] : $db->table('student_followups f')->select('f.*, u.name AS teacher_name, sb.name AS subject_name')
             ->join('users u', 'u.id = f.user_id', 'left')->join('subjects sb', 'sb.id = f.subject_id', 'left')
             ->where('f.academic_year_id', $scope['year'])->whereIn('f.student_id', array_keys($students))
             ->orderBy('f.followup_date', 'DESC')->orderBy('f.id', 'DESC')->get()->getResultArray() as $f) {

@@ -16,28 +16,8 @@ class DiagnosticAndFollowups extends Migration
         if (! $this->db->table('assessment_types')->where('code', 'DIAG')->countAllResults()) {
             $this->db->table('assessment_types')->insert(['code' => 'DIAG', 'name' => 'Asesmen Diagnostik (awal)', 'is_active' => 1, 'sort_order' => 9]);
         }
-        if (! $this->db->tableExists('student_followups')) {
-            $this->forge->addField([
-                'id'               => ['type' => 'INT', 'constraint' => 11, 'auto_increment' => true],
-                'user_id'          => ['type' => 'INT', 'constraint' => 11],
-                'student_id'       => ['type' => 'INT', 'constraint' => 11],
-                'academic_year_id' => ['type' => 'INT', 'constraint' => 11],
-                'semester_id'      => ['type' => 'INT', 'constraint' => 11, 'null' => true],
-                'subject_id'       => ['type' => 'INT', 'constraint' => 11, 'null' => true],
-                'kind'             => ['type' => 'VARCHAR', 'constraint' => 20],
-                'followup_date'    => ['type' => 'DATE', 'null' => true],
-                'note'             => ['type' => 'TEXT', 'null' => true],
-                'status'           => ['type' => 'VARCHAR', 'constraint' => 10, 'default' => 'rencana'],
-                'created_at'       => ['type' => 'DATETIME', 'null' => true],
-                'updated_at'       => ['type' => 'DATETIME', 'null' => true],
-            ]);
-            $this->forge->addKey('id', true);
-            $this->forge->addKey(['student_id', 'academic_year_id']);
-            $this->forge->addKey('user_id');
-            $this->forge->addForeignKey('student_id', 'students', 'id', 'CASCADE', 'CASCADE');
-            $this->forge->addForeignKey('user_id', 'users', 'id', 'CASCADE', 'CASCADE');
-            $this->forge->createTable('student_followups', true);
-        }
+        // Tanpa foreign key: sebagian hosting (MariaDB) menolak FK sehingga tabel tidak terbuat
+        \App\Libraries\SchemaRepair::ensure('student_followups', $this->forge, $this->db);
     }
 
     public function down()
