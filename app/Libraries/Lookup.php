@@ -63,10 +63,31 @@ final class Lookup
         if (array_key_exists($key, self::$memo)) {
             return self::$memo[$key];
         }
-        $ids  = array_column(db_connect()->table('user_subjects')->select('subject_id')->where('user_id', $userId)->get()->getResultArray(), 'subject_id');
-        $mine = array_intersect_key($all, array_flip(array_map('intval', $ids)));
+        $mine = array_intersect_key($all, array_flip(self::assignedSubjectIds($userId)));
 
         return self::$memo[$key] = $mine ?: $all;
+    }
+
+    /**
+     * Mapel yang diajar guru: dari pembagian mapel (Profil/Guru & Pengguna), pembagian kelas,
+     * dan jadwal mengajar tahun aktif. Guru yang hanya punya jadwal tetap tersaring ke mapelnya sendiri.
+     *
+     * @return list<int>
+     */
+    public static function assignedSubjectIds(int $userId): array
+    {
+        $key = __FUNCTION__ . '|' . $userId;
+        if (array_key_exists($key, self::$memo)) {
+            return self::$memo[$key];
+        }
+        $db  = db_connect();
+        $ids = array_merge(
+            array_column($db->table('user_subjects')->select('subject_id')->where('user_id', $userId)->get()->getResultArray(), 'subject_id'),
+            array_column($db->table('user_teaching')->select('subject_id')->where('user_id', $userId)->get()->getResultArray(), 'subject_id'),
+            array_column($db->table('teaching_schedules')->select('subject_id')->where('user_id', $userId)->where('academic_year_id', (int) Period::yearId())->get()->getResultArray(), 'subject_id'),
+        );
+
+        return self::$memo[$key] = array_values(array_unique(array_filter(array_map('intval', $ids))));
     }
 
     /**
@@ -82,8 +103,8 @@ final class Lookup
         }
         $key = __FUNCTION__ . '|' . (int) Auth::id();
         if (! array_key_exists($key, self::$memo)) {
-            $ids = array_map('intval', array_column(db_connect()->table('user_subjects')->select('subject_id')->where('user_id', (int) Auth::id())->get()->getResultArray(), 'subject_id'));
-            self::$memo[$key] = $ids ?: null; // belum ada pembagian mapel → tidak disaring
+            $ids = self::assignedSubjectIds((int) Auth::id());
+            self::$memo[$key] = $ids ?: null; // belum ada pembagian mapel/jadwal → tidak disaring
         }
 
         return self::$memo[$key];
@@ -229,7 +250,7 @@ final class Lookup
             return self::$memo[$key];
         }
 
-        return self::$memo[$key] = self::grouped(self::semesterScope(new LearningObjectiveModel(), $sem, $keep), static fn ($r) => trim(($r['code'] ? $r['code'] . ' · ' : '') . mb_strimwidth($r['description'], 0, 90, '…')));
+        return self::$memo[$key] = self::taughtGroups(self::grouped(self::semesterScope(new LearningObjectiveModel(), $sem, $keep), static fn ($r) => trim(($r['code'] ? $r['code'] . ' · ' : '') . mb_strimwidth($r['description'], 0, 90, '…'))), $keep);
     }
 
     /** CP semester aktif + CP "keduanya"; $keepIds = CP yang sudah terhubung tetap tampil. */
@@ -242,7 +263,18 @@ final class Lookup
             return self::$memo[$key];
         }
 
-        return self::$memo[$key] = self::grouped(self::semesterScope(new LearningOutcomeModel(), $sem, $keep), static fn ($r) => trim(($r['code'] ? $r['code'] . ' · ' : '') . $r['element_name'] . ' — ' . mb_strimwidth($r['description'], 0, 70, '…')));
+        return self::$memo[$key] = self::taughtGroups(self::grouped(self::semesterScope(new LearningOutcomeModel(), $sem, $keep), static fn ($r) => trim(($r['code'] ? $r['code'] . ' · ' : '') . $r['element_name'] . ' — ' . mb_strimwidth($r['description'], 0, 70, '…'))), $keep);
+    }
+
+    /** Guru: buang kelompok mapel yang tidak diajar, kecuali kelompok yang memuat data yang sudah tersimpan. */
+    private static function taughtGroups(array $groups, array $keep): array
+    {
+        $taught = self::teachingSubjectIds();
+        if ($taught === null) {
+            return $groups;
+        }
+
+        return array_filter($groups, static fn ($g, $sid) => in_array((int) $sid, $taught, true) || array_intersect(array_keys($g['items']), $keep), ARRAY_FILTER_USE_BOTH);
     }
 
     /** Batasi ke semester $sem + data "keduanya" (semester kosong) + id yang wajib tetap tampil. */

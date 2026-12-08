@@ -62,13 +62,12 @@ class Curriculum extends BaseController
         $allowed = array_keys($this->allowedSubjects());
         $yid     = (int) Period::yearId();
         $admin   = Auth::isAdmin();
-        $uid     = (int) Auth::id();
         $q = db_connect()->table('curriculum_documents d')->select('d.*, s.name AS subject_name, u.name AS uploader')
             ->join('subjects s', 's.id = d.subject_id')->join('users u', 'u.id = d.user_id', 'left')
             ->where('d.academic_year_id', $yid);
         if (! $admin) {
-            $q->whereIn('d.subject_id', $allowed ?: [0])
-                ->groupStart()->where('d.user_id', null)->orWhere('d.user_id', $uid)->groupEnd();
+            // Dokumen dibagi per mapel: semua guru yang mengajar mapel yang sama melihat dokumen yang sama
+            $q->whereIn('d.subject_id', $allowed ?: [0]);
         }
         if ($sem = (int) $this->request->getGet('semester_id')) {
             $q->groupStart()->where('d.semester_id', $sem)->orWhere('d.semester_id', null)->groupEnd();

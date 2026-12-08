@@ -47,7 +47,24 @@ class LearningObjectives extends CrudController
             $m->groupStart()->where('learning_objectives.semester_id', (int) $filters['semester_id'])->orWhere('learning_objectives.semester_id', null)->groupEnd();
         }
 
+        // Guru hanya melihat CP/TP mapel yang diajarnya (dibagi bersama guru lain dengan mapel yang sama)
+        if (($taught = Lookup::teachingSubjectIds()) !== null) {
+            $m->whereIn('learning_objectives.subject_id', $taught ?: [0]);
+        }
+
         return parent::listQuery($m, $filters);
+    }
+
+    /** Guru tidak dapat membuka/mengubah/menghapus CP/TP mapel lain. */
+    protected function findOr404(int $id): array
+    {
+        $row    = parent::findOr404($id);
+        $taught = Lookup::teachingSubjectIds();
+        if ($taught !== null && ! in_array((int) $row['subject_id'], $taught, true)) {
+            throw \CodeIgniter\Exceptions\PageNotFoundException::forPageNotFound();
+        }
+
+        return $row;
     }
 
     protected function fields(?array $row): array

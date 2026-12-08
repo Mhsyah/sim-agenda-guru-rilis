@@ -11,6 +11,14 @@ class Changelog
     /** @var list<array{version: string, date: string, notes: list<string>}> */
     public static array $releases = [
         [
+            'version' => '0.8.1',
+            'date'    => '2026-12-08',
+            'notes'   => [
+                'Perbaikan: CP, TP, ATP, dan KKTP hanya tampil untuk guru yang mengajar mapelnya; mapel guru kini juga dikenali dari jadwal & pembagian kelas (bukan hanya profil), sehingga guru tanpa pembagian mapel tidak lagi melihat semua mapel.',
+                'CP, TP, ATP, KKTP, dan dokumen kurikulum dibagi per mapel: guru yang mengajar mapel yang sama melihat data yang sama.',
+            ],
+        ],
+        [
             'version' => '0.8.0',
             'date'    => '2026-12-07',
             'notes'   => [
