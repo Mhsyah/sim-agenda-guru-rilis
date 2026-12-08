@@ -316,6 +316,31 @@ if (empty) empty.hidden = any;
 }
 src.addEventListener('change', sync); sync();
 });
+/* ---------------------------------------------------------------- Saran TP otomatis (asesmen) dari agenda mengajar
+Mengikuti kelas, mapel, jenis & tanggal; berhenti menimpa setelah guru mengubah centangan sendiri. */
+$$('[data-suggest-url]').forEach(function (box) {
+var form = box.closest('form'); if (!form) return;
+var names = ['class_group_id', 'subject_id', 'assessment_type_id', 'assessment_date'];
+var note = $('[data-suggest-note]', box), manual = false, seq = 0;
+box.addEventListener('change', function (e) { if (e.isTrusted && e.target.type === 'checkbox') manual = true; });
+function run() {
+var p = {}, ok = true;
+names.forEach(function (n) { var el = d.getElementById('f-' + n); p[n] = el ? el.value : ''; if (!p[n]) ok = false; });
+if (!ok || manual) return;
+var url = box.getAttribute('data-suggest-url'), my = ++seq;
+url += (url.indexOf('?') === -1 ? '?' : '&') + Object.keys(p).map(function (k) { return k + '=' + encodeURIComponent(p[k]); }).join('&');
+fetch(url, { credentials: 'same-origin', headers: { 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json' } })
+.then(function (r) { return r.ok ? r.json() : Promise.reject(); })
+.then(function (j) {
+if (my !== seq || manual) return;
+var ids = (j.ids || []).map(String);
+$$('input[type="checkbox"]', box).forEach(function (c) { if (c.value) c.checked = ids.indexOf(c.value) !== -1; });
+if (note) { note.textContent = j.note || ''; note.hidden = !j.note; }
+}).catch(function () {});
+}
+names.forEach(function (n) { var el = d.getElementById('f-' + n); if (el) el.addEventListener('change', run); });
+if (!box.hasAttribute('data-suggest-edit')) run();
+});
 $$('[data-show-field]').forEach(function (box) {
 var src = d.getElementById('f-' + box.getAttribute('data-show-field'));
 if (!src) return;

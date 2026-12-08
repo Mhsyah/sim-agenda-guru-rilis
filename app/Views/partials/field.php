@@ -30,8 +30,9 @@ $span    = ($f['span'] ?? '') === 'full' || in_array($type, ['textarea', 'checkb
     </div>
 <?php elseif ($type === 'checkboxes'): ?>
     <?php $checked = array_map('strval', (array) ($value ?: [])); ?>
-    <fieldset class="<?= $span ?> field" <?= isset($f['filterBy']) ? 'data-filter-by="' . esc($f['filterBy'], 'attr') . '"' : '' ?> <?= $desc ? 'aria-describedby="' . $desc . '"' : '' ?>>
+    <fieldset class="<?= $span ?> field" <?= isset($f['filterBy']) ? 'data-filter-by="' . esc($f['filterBy'], 'attr') . '"' : '' ?> <?= isset($f['suggestUrl']) ? 'data-suggest-url="' . esc($f['suggestUrl'], 'attr') . '"' . (! empty($f['suggestEdit']) ? ' data-suggest-edit' : '') : '' ?> <?= $desc ? 'aria-describedby="' . $desc . '"' : '' ?>>
         <legend class="label mb-1"><?= esc($f['label']) ?></legend>
+        <?php if (isset($f['suggestUrl'])): ?><p class="help suggest-note" data-suggest-note aria-live="polite" hidden></p><?php endif ?>
         <input type="hidden" name="<?= esc($name, 'attr') ?>[]" value="">
         <?php if (empty($f['groups'])): ?>
             <p class="help">Belum ada data untuk dipilih.</p>

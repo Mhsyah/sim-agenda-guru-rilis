@@ -72,9 +72,30 @@
         <select class="input h-9 min-h-0 w-auto py-1 text-sm" id="bulk-action" name="action" data-bulk-action>
             <option value="">— Pilih aksi —</option>
             <option value="delete">Hapus terpilih</option>
-            <?php if (! empty($bulk['statuses'])): ?><option value="status">Ubah status…</option><?php endif ?>
+            <?php if (! empty($bulk['pdbk'])): ?><option value="edit">Ubah status / PDBK…</option>
+            <?php elseif (! empty($bulk['statuses'])): ?><option value="status">Ubah status…</option><?php endif ?>
             <?php if (! empty($bulk['classes'])): ?><option value="class">Tempatkan ke kelas…</option><?php endif ?>
         </select>
+        <?php if (! empty($bulk['pdbk'])): ?>
+            <!-- Ubah beberapa kolom sekaligus; "tetap" = kolom itu tidak diubah -->
+            <label class="sr-only" for="bulk-e-status">Status</label>
+            <select class="input h-9 min-h-0 w-auto py-1 text-sm" id="bulk-e-status" name="e_status" data-bulk-for="edit" hidden>
+                <option value="">Status: tetap</option>
+                <?php foreach ($bulk['statuses'] as $v => $l): ?><option value="<?= esc($v, 'attr') ?>">Status: <?= esc($l) ?></option><?php endforeach ?>
+            </select>
+            <label class="sr-only" for="bulk-e-pdbk">PDBK</label>
+            <select class="input h-9 min-h-0 w-auto py-1 text-sm" id="bulk-e-pdbk" name="e_pdbk" data-bulk-for="edit" hidden>
+                <option value="">PDBK: tetap</option>
+                <option value="1">PDBK: Ya</option>
+                <option value="0">PDBK: Bukan PDBK</option>
+            </select>
+            <label class="sr-only" for="bulk-e-type">Jenis PDBK</label>
+            <select class="input h-9 min-h-0 w-auto py-1 text-sm" id="bulk-e-type" name="e_pdbk_type" data-bulk-for="edit" hidden>
+                <option value="">Jenis PDBK: tetap</option>
+                <option value="-">Jenis PDBK: kosongkan</option>
+                <?php foreach ($bulk['pdbk'] as $v => $l): ?><option value="<?= esc($v, 'attr') ?>">Jenis: <?= esc($l) ?></option><?php endforeach ?>
+            </select>
+        <?php endif ?>
         <?php if (! empty($bulk['statuses'])): ?>
             <label class="sr-only" for="bulk-status">Status baru</label>
             <select class="input h-9 min-h-0 w-auto py-1 text-sm" id="bulk-status" name="status" data-bulk-for="status" hidden>

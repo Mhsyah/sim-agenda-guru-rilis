@@ -106,12 +106,62 @@ class Assessments extends CrudController
             'class_group_id'        => ['label' => 'Kelas', 'type' => 'select', 'options' => ($cls = Lookup::teachingClasses(isset($row['class_group_id']) ? (int) $row['class_group_id'] : null)), 'rules' => 'required|in_list[' . implode(',', array_keys($cls) ?: [0]) . ']', 'errors' => ['in_list' => 'Pilih kelas yang Anda ajar.'], 'empty' => '— Pilih kelas —'],
             'subject_id'            => ['label' => 'Mata pelajaran', 'type' => 'select', 'options' => Lookup::teachingSubjectsWith(isset($row['subject_id']) ? (int) $row['subject_id'] : null), 'rules' => 'required|is_natural_no_zero', 'empty' => '— Pilih mapel —'],
             'objective_ids'         => ['label' => 'TP yang diukur (opsional, boleh lebih dari satu)', 'type' => 'checkboxes', 'groups' => Lookup::objectivesForSemester(null, $row ? self::objectivesOf((int) $row['id']) : []), 'filterBy' => 'subject_id', 'span' => 'full',
-                'help' => 'Nilai asesmen dihitung untuk setiap TP yang dicentang pada rekap KKTP.'],
+                'suggestUrl' => site_url('assessments/suggest-tp') . ($row ? '?exclude=' . (int) $row['id'] : ''), 'suggestEdit' => (bool) $row,
+                'help' => 'TP dicentang otomatis dari agenda mengajar kelas & mapel ini (seperti daftar hadir di agenda); centangan tetap dapat diubah. Nilai asesmen dihitung untuk setiap TP yang dicentang pada rekap KKTP.'],
             'max_score'             => ['label' => 'Nilai maksimum', 'type' => 'number', 'rules' => 'required|decimal|greater_than[0]|less_than_equal_to[1000]', 'default' => 100, 'attrs' => ['min' => '0.01', 'step' => '0.01'], 'help' => 'Nilai dinormalisasi ke skala 0–100 saat rekap.'],
             'status'                => ['label' => 'Status', 'type' => 'select', 'options' => ['terbuka' => 'Terbuka (nilai dapat diubah)', 'selesai' => 'Selesai'], 'rules' => 'required|in_list[terbuka,selesai]', 'default' => 'terbuka'],
             'missing_policy'        => ['label' => 'Siswa tidak mengumpulkan / tidak ikut', 'type' => 'select', 'options' => self::MISSING_POLICIES, 'rules' => 'required|in_list[nol,abaikan]', 'default' => 'nol',
                 'help' => 'Berlaku untuk siswa yang ditandai "Tidak kumpul" saat input nilai.'],
         ];
+    }
+
+    /**
+     * Saran TP untuk asesmen dari agenda mengajar (JSON): kelas + mapel + jenis + tanggal.
+     * - UH: TP agenda sejak UH sebelumnya s.d. tanggal asesmen
+     * - Tugas Harian: TP agenda pada tanggal itu (atau agenda terakhir sebelumnya)
+     * - ATS: TP agenda sejak awal semester s.d. tanggal asesmen
+     * - AAS: TP agenda satu semester s.d. tanggal asesmen
+     */
+    public function suggestTp()
+    {
+        $g       = $this->request->getGet();
+        $classId = (int) ($g['class_group_id'] ?? 0);
+        $subId   = (int) ($g['subject_id'] ?? 0);
+        $date    = preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) ($g['assessment_date'] ?? '')) ? (string) $g['assessment_date'] : date('Y-m-d');
+        $type    = $classId && $subId ? db_connect()->table('assessment_types')->where('id', (int) ($g['assessment_type_id'] ?? 0))->get()->getRowArray() : null;
+        if (! $type) {
+            return $this->response->setJSON(['ids' => [], 'note' => '']);
+        }
+        $db   = db_connect();
+        $uid  = (int) Auth::id();
+        $sem  = $db->table('semesters')->where('id', (int) Period::semesterForDate($date))->get()->getRowArray();
+        $from = $sem['start_date'] ?? $date;
+        $base = static fn () => $db->table('teaching_agendas')->select('learning_objective_id, agenda_date')->where('user_id', $uid)->where('class_group_id', $classId)
+            ->where('subject_id', $subId)->where('deleted_at', null)->where('learning_objective_id IS NOT NULL', null, false)->where('agenda_date <=', $date);
+        $label = '';
+        switch ($type['code']) {
+            case 'UH':
+                $prev = $db->table('assessments')->select('assessment_date')->where('user_id', $uid)->where('class_group_id', $classId)->where('subject_id', $subId)
+                    ->where('assessment_type_id', (int) $type['id'])->where('deleted_at', null)->where('assessment_date <', $date)->where('assessment_date >=', $from)
+                    ->where('id !=', (int) ($g['exclude'] ?? 0))->orderBy('assessment_date', 'DESC')->get(1)->getRowArray();
+                $rows  = $base()->where('agenda_date ' . ($prev ? '>' : '>='), $prev['assessment_date'] ?? $from)->get()->getResultArray();
+                $label = $prev ? 'agenda sejak UH sebelumnya (' . fmt_date($prev['assessment_date']) . ')' : 'agenda sejak awal semester';
+                break;
+            case 'TGS':
+                $rows = $base()->where('agenda_date', $date)->get()->getResultArray()
+                    ?: $base()->where('agenda_date >=', $from)->orderBy('agenda_date', 'DESC')->get(1)->getResultArray();
+                $label = 'agenda terakhir';
+                break;
+            default: // ATS & AAS
+                $rows  = $base()->where('agenda_date >=', $from)->get()->getResultArray();
+                $label = 'agenda sejak awal semester';
+        }
+        $ids = array_values(array_unique(array_map(static fn ($r) => (int) $r['learning_objective_id'], $rows)));
+        $n   = count($rows);
+
+        return $this->response->setJSON(['ids' => $ids, 'note' => $ids
+            ? count($ids) . ' TP dicentang otomatis dari ' . $n . ' ' . $label . ' s.d. ' . fmt_date($date) . '. Centangan tetap dapat diubah.'
+            : 'Belum ada agenda ber-TP untuk kelas & mapel ini (' . $label . '); centang TP secara manual.']);
     }
 
     /** Jenis asesmen yang memakai judul isian (UH & Tugas Harian). @return list<int> */

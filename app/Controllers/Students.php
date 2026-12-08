@@ -120,7 +120,8 @@ class Students extends CrudController
         }
 
         return $legend + [
-            'bulk'        => ['url' => site_url('students/bulk'), 'statuses' => student_statuses(), 'classes' => Lookup::classes()],
+            'bulk'        => ['url' => site_url('students/bulk'), 'statuses' => student_statuses(), 'classes' => Lookup::classes(),
+                'pdbk' => array_map(static fn ($t) => $t[1] . ' · ' . $t[0], pdbk_types())],
             'deleteLabel' => 'Hapus',
             'deleteConfirm' => 'Hapus siswa ini dari daftar? Riwayat nilai & kehadiran tetap tersimpan (arsip).',
             'notices'     => $notices,
@@ -167,6 +168,53 @@ class Students extends CrudController
                     }
                 }
                 $msg = 'Status ' . $n . ' siswa diubah menjadi ' . student_statuses()[$st] . '.';
+                break;
+            case 'edit':
+                // Ubah status, PDBK, dan/atau jenis PDBK sekaligus; kolom yang dibiarkan "tetap" tidak diubah
+                $st   = (string) $this->request->getPost('e_status');
+                $pd   = (string) $this->request->getPost('e_pdbk');
+                $type = (string) $this->request->getPost('e_pdbk_type');
+                if (($st !== '' && ! isset(student_statuses()[$st])) || ! in_array($pd, ['', '0', '1'], true) || ($type !== '' && $type !== '-' && ! isset(pdbk_types()[$type]))) {
+                    $db->transComplete();
+
+                    return redirect()->back()->with('error', 'Pilihan ubah data tidak valid.');
+                }
+                if ($st === '' && $pd === '' && $type === '') {
+                    $db->transComplete();
+
+                    return redirect()->back()->with('error', 'Pilih minimal satu perubahan: status, PDBK, atau jenis PDBK.');
+                }
+                $changed = 0;
+                foreach ((new StudentModel())->whereIn('id', $ids)->findAll() as $row) {
+                    $new = [];
+                    if ($st !== '' && $row['status'] !== $st) {
+                        $new['status'] = $st;
+                    }
+                    if ($pd !== '') {
+                        $new['is_pdbk'] = (int) $pd;
+                        if ($pd === '0') {
+                            $new['pdbk_type'] = null; // bukan PDBK → jenis dikosongkan
+                        }
+                    }
+                    if ($type !== '' && $pd !== '0') {
+                        $new['pdbk_type'] = $type === '-' ? null : $type;
+                        if ($type !== '-') {
+                            $new['is_pdbk'] = 1; // memilih jenis berarti siswa PDBK
+                        }
+                    }
+                    $new = array_filter($new, static fn ($v, $k) => (string) ($row[$k] ?? '') !== (string) ($v ?? ''), ARRAY_FILTER_USE_BOTH);
+                    if ($new) {
+                        (new StudentModel())->update($row['id'], $new);
+                        Audit::log('update', 'student', (int) $row['id'], array_intersect_key($row, $new), $new);
+                        $changed++;
+                    }
+                }
+                $parts = array_filter([
+                    $st !== '' ? 'status ' . student_statuses()[$st] : null,
+                    $pd !== '' ? ($pd === '1' ? 'ditandai PDBK' : 'bukan PDBK') : null,
+                    $type !== '' && $pd !== '0' ? ($type === '-' ? 'jenis PDBK dikosongkan' : 'jenis ' . pdbk_types()[$type][1] . ' · ' . pdbk_types()[$type][0]) : null,
+                ]);
+                $msg = $changed . ' dari ' . $n . ' siswa diperbarui (' . implode(', ', $parts) . ').';
                 break;
             case 'class':
                 $cid = (int) $this->request->getPost('class_group_id');

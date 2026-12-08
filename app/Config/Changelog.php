@@ -11,6 +11,14 @@ class Changelog
     /** @var list<array{version: string, date: string, notes: list<string>}> */
     public static array $releases = [
         [
+            'version' => '0.8.2',
+            'date'    => '2026-12-08',
+            'notes'   => [
+                'Asesmen: TP yang diukur dicentang otomatis dari agenda mengajar kelas & mapel itu (UH sejak UH sebelumnya, ATS/AAS sejak awal semester, Tugas Harian dari agenda terakhir); tetap bisa memilih lebih dari satu dan mengubah centangan.',
+                'Data Siswa (admin): aksi massal "Ubah status / PDBK" untuk mengubah status, penanda PDBK, dan jenis PDBK beberapa siswa sekaligus.',
+            ],
+        ],
+        [
             'version' => '0.8.1',
             'date'    => '2026-12-08',
             'notes'   => [
