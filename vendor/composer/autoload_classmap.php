@@ -68,6 +68,7 @@ return array(
     'App\\Libraries\\DutyRoster' => $baseDir . '/app/Libraries/DutyRoster.php',
     'App\\Libraries\\EkinerjaImport' => $baseDir . '/app/Libraries/EkinerjaImport.php',
     'App\\Libraries\\GradeCalculator' => $baseDir . '/app/Libraries/GradeCalculator.php',
+    'App\\Libraries\\GradeSheet' => $baseDir . '/app/Libraries/GradeSheet.php',
     'App\\Libraries\\ImageTool' => $baseDir . '/app/Libraries/ImageTool.php',
     'App\\Libraries\\Integrity' => $baseDir . '/app/Libraries/Integrity.php',
     'App\\Libraries\\Kktp' => $baseDir . '/app/Libraries/Kktp.php',

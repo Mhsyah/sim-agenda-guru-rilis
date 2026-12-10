@@ -45,14 +45,28 @@ final class SchemaRepair
         'updated_at'       => ['type' => 'DATETIME', 'null' => true],
     ];
 
+    /** Pengaturan daftar nilai (bobot Formatif/ASTS/ASAS & KKTP batas tuntas) per guru, mapel, tahun. */
+    public const GRADE_SHEET_SETTINGS = [
+        'id'               => ['type' => 'INT', 'constraint' => 11, 'auto_increment' => true],
+        'user_id'          => ['type' => 'INT', 'constraint' => 11],
+        'subject_id'       => ['type' => 'INT', 'constraint' => 11],
+        'academic_year_id' => ['type' => 'INT', 'constraint' => 11],
+        'w_formatif'       => ['type' => 'DECIMAL', 'constraint' => '5,2', 'default' => 50],
+        'w_asts'           => ['type' => 'DECIMAL', 'constraint' => '5,2', 'default' => 25],
+        'w_asas'           => ['type' => 'DECIMAL', 'constraint' => '5,2', 'default' => 25],
+        'kktp'             => ['type' => 'DECIMAL', 'constraint' => '5,2', 'default' => 78],
+        'updated_at'       => ['type' => 'DATETIME', 'null' => true],
+    ];
+
     /** Tabel yang bisa diperbaiki otomatis → [definisi kolom, indeks]. */
-    private const REPAIRABLE = ['teacher_activities', 'student_followups'];
+    private const REPAIRABLE = ['teacher_activities', 'student_followups', 'grade_sheet_settings'];
 
     private static function definition(string $table): array
     {
         return match ($table) {
             'teacher_activities' => [self::TEACHER_ACTIVITIES, [['user_id', 'activity_date'], 'academic_year_id']],
             'student_followups'  => [self::STUDENT_FOLLOWUPS, [['student_id', 'academic_year_id'], 'user_id']],
+            'grade_sheet_settings' => [self::GRADE_SHEET_SETTINGS, [['user_id', 'subject_id', 'academic_year_id']]],
         };
     }
 

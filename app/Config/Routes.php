@@ -187,6 +187,7 @@ $routes->group('', ['filter' => 'auth:teacher'], static function (RouteCollectio
 
     $crud($routes, 'grading', 'GradingConfigs');
     $routes->get('recap', 'Recap::index');
+    $routes->post('recap/settings', 'Recap::saveSettings');
 
     $crud($routes, 'principal-reviews', 'PrincipalReviews');
     $routes->get('reports/journal', 'Journal::index');

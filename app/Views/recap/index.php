@@ -29,14 +29,18 @@
 
 <?php $tabQ = static fn (string $v) => site_url('recap') . '?' . http_build_query(['class_group_id' => $classId, 'subject_id' => $subjectId] + ($v !== 'nilai' ? ['view' => $v] : [])); ?>
 <nav class="u-tabs ev-tabs mb-4 no-print" aria-label="Jenis rekap">
+    <a href="<?= esc($tabQ('jenjang'), 'attr') ?>" <?= ($view ?? '') === 'jenjang' ? 'aria-current="page"' : '' ?>>Rekap &amp; Grafik</a>
+    <a href="<?= esc($tabQ('paralel'), 'attr') ?>" <?= ($view ?? '') === 'paralel' ? 'aria-current="page"' : '' ?>>Nilai per jenjang</a>
+    <a href="<?= esc($tabQ('kelas'), 'attr') ?>" <?= ($view ?? '') === 'kelas' ? 'aria-current="page"' : '' ?>>Per kelas</a>
     <a href="<?= esc($tabQ('nilai'), 'attr') ?>" <?= ($view ?? 'nilai') === 'nilai' ? 'aria-current="page"' : '' ?>>Nilai akhir</a>
     <a href="<?= esc($tabQ('kktp'), 'attr') ?>" <?= ($view ?? '') === 'kktp' ? 'aria-current="page"' : '' ?>>Ketercapaian KKTP · Semester <?= esc($period['semester']['name'] ?? '') ?></a>
     <a href="<?= esc($tabQ('grafik'), 'attr') ?>" <?= ($view ?? '') === 'grafik' ? 'aria-current="page"' : '' ?>>Grafik ketercapaian</a>
     <a href="<?= esc($tabQ('rapor'), 'attr') ?>" <?= ($view ?? '') === 'rapor' ? 'aria-current="page"' : '' ?>>Deskripsi rapor</a>
 </nav>
-<?php $printHead = static function (string $title) use ($classes, $classId, $subjects, $subjectId, $period) { ?>
+<?php $printHead = static function (string $title, bool $meta = true) use ($classes, $classId, $subjects, $subjectId, $period) { ?>
     <div class="print-title">
         <h2><?= esc($title) ?></h2>
+        <?php if (! $meta): ?></div><?php return; endif ?>
         <div class="pt-meta">
             <span>Kelas</span><span>: <?= esc($classes[$classId] ?? '') ?></span>
             <span>Semester</span><span>: <?= esc($period['semester']['name'] ?? '') ?></span>
@@ -49,6 +53,38 @@
     <?php $printHead('Rekap Ketercapaian KKTP') ?>
     <?= view('recap/kktp', ['kk' => $kk]) ?>
     <?= view('partials/print_sign', ['profile' => $profile, 'authUser' => $authUser]) ?>
+<?php elseif (in_array($view ?? '', ['jenjang', 'paralel', 'kelas'], true)): ?>
+    <?php $subjectName = preg_replace('/\s*\([^)]*\)$/', '', $subjects[$subjectId] ?? ''); ?>
+    <?php if ($gsSet === null): ?>
+        <div class="card"><p class="text-muted">Pilih kelas dan mata pelajaran.</p></div>
+    <?php else: ?>
+        <div class="mb-4 flex flex-wrap items-start justify-between gap-3 no-print">
+            <details class="card gs-settings text-sm" <?= session('error') ? 'open' : '' ?>>
+                <summary class="cursor-pointer font-semibold"><?= icon('settings', 'size-4 inline') ?> Pengaturan bobot &amp; KKTP · Formatif <?= fmt_num($gsSet['w_formatif'], 0) ?>% · ASTS <?= fmt_num($gsSet['w_asts'], 0) ?>% · ASAS <?= fmt_num($gsSet['w_asas'], 0) ?>% · KKTP <?= fmt_num($gsSet['kktp'], 0) ?></summary>
+                <form method="post" action="<?= site_url('recap/settings') ?>" class="mt-3 flex flex-wrap items-end gap-3">
+                    <?= csrf_field() ?>
+                    <input type="hidden" name="class_group_id" value="<?= (int) $classId ?>"><input type="hidden" name="subject_id" value="<?= (int) $subjectId ?>"><input type="hidden" name="view" value="<?= esc($view, 'attr') ?>">
+                    <?php foreach (['w_formatif' => 'Bobot Formatif (%)', 'w_asts' => 'Bobot ASTS (%)', 'w_asas' => 'Bobot ASAS (%)', 'kktp' => 'KKTP batas tuntas'] as $k => $l): ?>
+                        <div class="field w-36"><label class="label" for="gs-<?= $k ?>"><?= $l ?></label><input class="input" type="number" min="0" max="100" step="0.01" id="gs-<?= $k ?>" name="<?= $k ?>" value="<?= esc((string) (float) $gsSet[$k], 'attr') ?>"></div>
+                    <?php endforeach ?>
+                    <button class="btn btn-primary btn-sm"><?= icon('check', 'size-4') ?> Simpan</button>
+                    <p class="w-full text-xs text-muted">Berlaku untuk mapel ini pada tahun pelajaran aktif. Nilai akhir dihitung dari komponen yang sudah ada (bobot dinormalisasi), seperti rumus di file Excel.</p>
+                </form>
+            </details>
+            <a class="btn btn-ghost btn-sm" href="<?= site_url('recap') . '?' . http_build_query(['class_group_id' => $classId, 'subject_id' => $subjectId, 'view' => $view, 'format' => 'xlsx']) ?>"><?= icon('download', 'size-4') ?> Ekspor Excel (semua sheet)</a>
+        </div>
+        <?php if ($view === 'kelas'): ?>
+            <?php $printHead('Daftar Nilai ' . $subjectName . ' Kelas ' . ($classes[$classId] ?? ''), false) ?>
+            <?= view('recap/sheet_class', ['sheet' => $sheet, 'className' => $classes[$classId] ?? '', 'subjectName' => $subjectName]) ?>
+        <?php elseif ($view === 'paralel'): ?>
+            <?php $printHead('Daftar Nilai ' . $subjectName . ' Kelas ' . $gradeLabel . ' (Paralel)', false) ?>
+            <?= view('recap/sheet_grade', ['grade' => $gradeData, 'gradeLabel' => $gradeLabel, 'subjectName' => $subjectName]) ?>
+        <?php else: ?>
+            <?php $printHead('Rekapitulasi Penilaian ' . $subjectName . ' Kelas ' . $gradeLabel) ?>
+            <?= view('recap/sheet_recap', ['grade' => $gradeData, 'gradeLabel' => $gradeLabel, 'subjectName' => $subjectName]) ?>
+        <?php endif ?>
+        <?= view('partials/print_sign', ['profile' => $profile, 'authUser' => $authUser, 'role' => 'Guru ' . $subjectName]) ?>
+    <?php endif ?>
 <?php elseif (($view ?? '') === 'rapor'): ?>
     <?php $printHead('Deskripsi Capaian Rapor') ?>
     <section class="card mb-4 no-print text-sm">

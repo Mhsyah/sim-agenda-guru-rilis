@@ -11,6 +11,15 @@ class Changelog
     /** @var list<array{version: string, date: string, notes: list<string>}> */
     public static array $releases = [
         [
+            'version' => '0.10.0',
+            'date'    => '2026-12-10',
+            'notes'   => [
+                'Rekap Nilai berformat Daftar Nilai sekolah: tab "Rekap & Grafik" (rekap per kelas satu jenjang, ketuntasan & rata-rata per TP, 4 grafik), "Nilai per jenjang" (gabungan semua kelas dengan peringkat paralel), dan "Per kelas" (Nilai TP, Rata-rata Formatif, ASTS, ASAS, Nilai Akhir, Predikat, Peringkat, Status).',
+                'Pengaturan bobot Formatif/ASTS/ASAS (bawaan 50/25/25) dan KKTP batas tuntas (bawaan 78) per mapel; nilai di bawah KKTP ditandai merah.',
+                'Ekspor Excel multi-sheet seperti file sekolah: Rekap & Grafik, Nilai <mapel>, dan satu lembar per kelas; siap cetak dengan kop & tanda tangan.',
+            ],
+        ],
+        [
             'version' => '0.9.1',
             'date'    => '2026-12-09',
             'notes'   => [
