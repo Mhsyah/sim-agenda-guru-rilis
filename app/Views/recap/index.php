@@ -27,12 +27,11 @@
     <button class="btn btn-primary">Tampilkan</button>
 </form>
 
-<?php $tabQ = static fn (string $v) => site_url('recap') . '?' . http_build_query(['class_group_id' => $classId, 'subject_id' => $subjectId] + ($v !== 'nilai' ? ['view' => $v] : [])); ?>
+<?php $tabQ = static fn (string $v) => site_url('recap') . '?' . http_build_query(['class_group_id' => $classId, 'subject_id' => $subjectId, 'view' => $v]); ?>
 <nav class="u-tabs ev-tabs mb-4 no-print" aria-label="Jenis rekap">
-    <a href="<?= esc($tabQ('jenjang'), 'attr') ?>" <?= ($view ?? '') === 'jenjang' ? 'aria-current="page"' : '' ?>>Rekap &amp; Grafik</a>
+    <a href="<?= esc($tabQ('jenjang'), 'attr') ?>" <?= ($view ?? 'jenjang') === 'jenjang' ? 'aria-current="page"' : '' ?>>Rekap &amp; Grafik</a>
     <a href="<?= esc($tabQ('paralel'), 'attr') ?>" <?= ($view ?? '') === 'paralel' ? 'aria-current="page"' : '' ?>>Nilai per jenjang</a>
     <a href="<?= esc($tabQ('kelas'), 'attr') ?>" <?= ($view ?? '') === 'kelas' ? 'aria-current="page"' : '' ?>>Per kelas</a>
-    <a href="<?= esc($tabQ('nilai'), 'attr') ?>" <?= ($view ?? 'nilai') === 'nilai' ? 'aria-current="page"' : '' ?>>Nilai akhir</a>
     <a href="<?= esc($tabQ('kktp'), 'attr') ?>" <?= ($view ?? '') === 'kktp' ? 'aria-current="page"' : '' ?>>Ketercapaian KKTP · Semester <?= esc($period['semester']['name'] ?? '') ?></a>
     <a href="<?= esc($tabQ('grafik'), 'attr') ?>" <?= ($view ?? '') === 'grafik' ? 'aria-current="page"' : '' ?>>Grafik ketercapaian</a>
     <a href="<?= esc($tabQ('rapor'), 'attr') ?>" <?= ($view ?? '') === 'rapor' ? 'aria-current="page"' : '' ?>>Deskripsi rapor</a>

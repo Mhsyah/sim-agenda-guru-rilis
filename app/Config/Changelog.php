@@ -11,6 +11,13 @@ class Changelog
     /** @var list<array{version: string, date: string, notes: list<string>}> */
     public static array $releases = [
         [
+            'version' => '0.10.1',
+            'date'    => '2026-12-10',
+            'notes'   => [
+                'Rekap Nilai: tab "Nilai akhir" dihapus; halaman langsung membuka "Rekap & Grafik". Ekspor CSV nilai akhir tetap tersedia.',
+            ],
+        ],
+        [
             'version' => '0.10.0',
             'date'    => '2026-12-10',
             'notes'   => [

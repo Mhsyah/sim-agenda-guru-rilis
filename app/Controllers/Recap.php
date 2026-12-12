@@ -25,7 +25,8 @@ class Recap extends BaseController
         }
 
         // Tab "Ketercapaian KKTP": siswa × TP semester aktif
-        $view = in_array($this->request->getGet('view'), ['kktp', 'grafik', 'rapor', 'kelas', 'paralel', 'jenjang'], true) ? (string) $this->request->getGet('view') : 'nilai';
+        // Tab "Nilai akhir" dihapus: bawaan = Rekap & Grafik (alamat lama ?view=nilai diarahkan ke sini)
+        $view = in_array($this->request->getGet('view'), ['kktp', 'grafik', 'rapor', 'kelas', 'paralel', 'jenjang'], true) ? (string) $this->request->getGet('view') : 'jenjang';
 
         // Daftar nilai berformat sekolah: Per kelas, Nilai per jenjang (peringkat paralel), Rekap & Grafik
         $sheet = $gradeData = null;
