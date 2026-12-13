@@ -32,7 +32,7 @@ class Recap extends BaseController
             $uid  = (int) Auth::id();
             $yid  = (int) Period::yearId();
             $sem  = (int) Period::semesterId();
-            // Bobot & KKTP dari menu Bobot Nilai: khusus kelas → semua kelas → bawaan
+            // Bobot & KKTP dari menu Bobot Nilai: khusus kelas → jenjang → semua kelas → bawaan
             $cfg  = RecapService::resolveConfig($yid, $sem, $classId, $subjectId, $uid);
             $set  = $cfg ? GradeSheet::ofConfig($cfg) : GradeSheet::DEFAULTS;
             if ($csv) {
@@ -94,6 +94,7 @@ class Recap extends BaseController
             'gradeLabel' => $gradeLabel,
             'gsSet'     => $set,
             'gsCfg'     => $cfg,
+            'gsGrade'   => (int) ($g ?? 0),
         ]);
     }
 

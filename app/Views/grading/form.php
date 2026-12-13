@@ -25,14 +25,20 @@ $bad = static fn (string $k) => isset($errors[$k]) ? 'aria-invalid="true" aria-d
             <label class="label" for="class_group_id">Berlaku untuk</label>
             <select class="input" id="class_group_id" name="class_group_id" aria-describedby="cg-help">
                 <option value="">Semua kelas</option>
-                <?php foreach ($classes as $id => $n): ?><option value="<?= $id ?>" <?= (string) $id === (string) $v('class_group_id') ? 'selected' : '' ?>><?= esc($n) ?></option><?php endforeach ?>
+                <?php $cur = (string) old('class_group_id', $scope, false); ?>
+                <?php if ($grades): ?><optgroup label="Per jenjang">
+                    <?php foreach ($grades as $id => $n): ?><option value="<?= $id ?>" <?= $id === $cur ? 'selected' : '' ?>><?= esc($n) ?></option><?php endforeach ?>
+                </optgroup><?php endif ?>
+                <optgroup label="Khusus satu kelas">
+                    <?php foreach ($classes as $id => $n): ?><option value="<?= $id ?>" <?= (string) $id === $cur ? 'selected' : '' ?>><?= esc($n) ?></option><?php endforeach ?>
+                </optgroup>
             </select>
-            <p class="help" id="cg-help">Bobot khusus kelas didahulukan daripada “Semua kelas”.</p>
+            <p class="help" id="cg-help">Yang dipakai: khusus kelas, lalu jenjang, lalu semua kelas.</p>
             <?= $fieldErr('class_group_id') ?>
         </div>
         <div class="field sm:col-span-2">
             <label class="label" for="name">Nama pengaturan <span class="req" aria-hidden="true">*</span></label>
-            <input class="input" id="name" name="name" required maxlength="100" value="<?= esc((string) $v('name', 'Bobot nilai akhir'), 'attr') ?>" <?= $bad('name') ?>>
+            <input class="input" id="name" name="name" required maxlength="100" value="<?= esc((string) $v('name', $defName), 'attr') ?>" <?= $bad('name') ?>>
             <?= $fieldErr('name') ?>
         </div>
     </div>
@@ -57,7 +63,7 @@ $bad = static fn (string $k) => isset($errors[$k]) ? 'aria-invalid="true" aria-d
 
     <div class="mt-6">
         <input type="hidden" name="is_active" value="0">
-        <label class="check" for="is_active"><input type="checkbox" id="is_active" name="is_active" value="1" <?= (string) $v('is_active', '1') === '1' ? 'checked' : '' ?>> <span class="text-sm font-medium">Aktif (satu pengaturan aktif per mapel dan cakupan kelas)</span></label>
+        <label class="check" for="is_active"><input type="checkbox" id="is_active" name="is_active" value="1" <?= (string) $v('is_active', '1') === '1' ? 'checked' : '' ?>> <span class="text-sm font-medium">Aktif (satu pengaturan aktif per mapel dan cakupan)</span></label>
     </div>
 
     <?php if ($hasScores || $needConfirm): ?>

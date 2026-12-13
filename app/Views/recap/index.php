@@ -57,10 +57,11 @@
         <div class="card"><p class="text-muted">Pilih kelas dan mata pelajaran.</p></div>
     <?php else: ?>
         <div class="mb-4 flex flex-wrap items-start justify-between gap-3 no-print">
-            <p class="gs-bar text-sm"><span>Bobot</span>
+            <p class="gs-bar text-sm"><span>Bobot<?= $gradeData && $gradeData['mixed'] ? '' : ' ' . esc(\App\Libraries\GradeSheet::scopeLabel($gsCfg)) ?></span>
                 <?php if ($gradeData && $gradeData['mixed']): ?><strong>berbeda antar kelas</strong>
                 <?php else: ?><strong>Formatif <?= fmt_num($gsSet['w_formatif']) ?>%</strong><strong>ASTS <?= fmt_num($gsSet['w_asts']) ?>%</strong><strong>ASAS <?= fmt_num($gsSet['w_asas']) ?>%</strong><strong>KKTP <?= fmt_num($gsSet['kktp']) ?></strong><?php endif ?>
-                <a href="<?= site_url($gsCfg ? 'grading/' . $gsCfg['id'] . '/edit' : 'grading/new?subject_id=' . $subjectId) ?>"><?= $gsCfg ? 'Ubah bobot' : 'Bawaan, atur bobot' ?></a></p>
+                <a href="<?= site_url($gsCfg ? 'grading/' . $gsCfg['id'] . '/edit' : 'grading/new?subject_id=' . $subjectId) ?>"><?= $gsCfg ? 'Ubah bobot' : 'Atur bobot' ?></a>
+                <?php if ($gsGrade && empty($gsCfg['grade_level']) && empty($gsCfg['class_group_id'])): ?><a href="<?= esc(site_url('grading/new?subject_id=' . $subjectId . '&scope=g' . $gsGrade), 'attr') ?>">Atur khusus jenjang <?= int_to_roman($gsGrade) ?></a><?php endif ?></p>
             <a class="btn btn-ghost btn-sm" href="<?= site_url('recap') . '?' . http_build_query(['class_group_id' => $classId, 'subject_id' => $subjectId, 'view' => $view, 'format' => 'xlsx']) ?>"><?= icon('download', 'size-4') ?> Ekspor Excel (semua sheet)</a>
         </div>
         <?php if ($pending = ($sheet ?? $gradeData)['pending']): ?>

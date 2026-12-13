@@ -7,6 +7,7 @@ use App\Libraries\Auth;
 use App\Libraries\GradeSheet;
 use App\Libraries\Lookup;
 use App\Libraries\Period;
+use App\Libraries\SchemaRepair;
 use App\Models\AssessmentModel;
 use App\Models\GradingConfigModel;
 use App\Models\ScoreModel;
@@ -14,7 +15,7 @@ use CodeIgniter\Exceptions\PageNotFoundException;
 
 /**
  * Bobot Nilai: satu-satunya tempat mengatur bobot Formatif/ASTS/ASAS dan KKTP, per guru, mapel,
- * semester, untuk semua kelas atau khusus satu kelas. Dipakai semua rekap & ekspor.
+ * semester, untuk semua kelas, satu jenjang, atau khusus satu kelas. Dipakai semua rekap & ekspor.
  */
 class GradingConfigs extends BaseController
 {
@@ -38,18 +39,54 @@ class GradingConfigs extends BaseController
             ->where('grading_configs.academic_year_id', Period::yearId())
             ->where('grading_configs.semester_id', Period::semesterId())
             ->orderBy('s.name', 'ASC')->orderBy('cg.name', 'ASC')->findAll();
-        $covered = [];
-        foreach ($rows as &$r) {
-            $r['set']   = GradeSheet::ofConfig($r);
-            $r['total'] = GradeSheet::totalWeight($r['set']);
-            if ((int) $r['is_active'] && ! $r['class_group_id']) {
-                $covered[(int) $r['subject_id']] = true;
+        // Per mapel: bobot aktif per cakupan (all, g<jenjang>, c<kelas>) dan pengaturan nonaktif
+        $active = $off = $names = [];
+        foreach ($rows as $r) {
+            $sid = (int) $r['subject_id'];
+            $names[$sid] = $r['subject_name'];
+            if ((int) $r['is_active']) {
+                $active[$sid][$r['class_group_id'] ? 'c' . $r['class_group_id'] : (! empty($r['grade_level']) ? 'g' . $r['grade_level'] : 'all')] ??= $r;
+            } else {
+                $off[$sid][] = $r + ['scope' => $r['class_name'] ?: ucfirst(GradeSheet::scopeLabel($r))];
             }
         }
-        unset($r);
+        $subjects = Lookup::teachingSubjects();
+        $mine     = array_flip(Lookup::assignedSubjectIds((int) Auth::id()));
+        $cards    = [];
+        foreach (array_intersect_key($subjects, $mine) + $names as $sid => $name) {
+            $own    = $active[$sid] ?? [];
+            $all    = $own['all'] ?? null;
+            $grades = Lookup::teachingGrades($sid);
+            foreach (array_keys($own) as $k) {
+                if ($k[0] === 'g') {
+                    $grades[(int) substr($k, 1)] = int_to_roman((int) substr($k, 1));
+                }
+            }
+            ksort($grades);
+            $cols = [self::column('Semua kelas', $all, null, $sid, '')];
+            foreach ($grades as $g => $roman) {
+                $cols[] = self::column('Jenjang ' . $roman, $own['g' . $g] ?? null, $all, $sid, 'g' . $g);
+            }
+            foreach ($own as $k => $r) {
+                if ($k[0] === 'c') {
+                    $cols[] = self::column('Khusus ' . $r['class_name'], $r, null, $sid, '');
+                }
+            }
+            $cards[$sid] = ['name' => $name, 'cols' => $cols, 'off' => $off[$sid] ?? []];
+        }
+        uasort($cards, static fn ($a, $b) => strnatcasecmp($a['name'], $b['name']));
 
-        return $this->render('grading/index', ['title' => 'Bobot Nilai', 'rows' => $rows,
-            'uncovered' => array_diff_key(Lookup::teachingSubjects(), $covered)]);
+        return $this->render('grading/index', ['title' => 'Bobot Nilai', 'cards' => $cards, 'others' => array_diff_key($subjects, $cards)]);
+    }
+
+    /** Satu kolom tabel Bobot Nilai: pengaturan sendiri, atau mengikuti semua kelas / bawaan. */
+    private static function column(string $label, ?array $own, ?array $parent, int $sid, string $scope): array
+    {
+        $use = $own ?? $parent;
+        $set = $use ? GradeSheet::ofConfig($use) : GradeSheet::DEFAULTS;
+
+        return ['label' => $label, 'own' => $own, 'note' => $own ? 'Diatur' : ($parent ? 'Ikut semua kelas' : 'Bawaan'), 'set' => $set,
+            'total' => GradeSheet::totalWeight($set), 'new' => 'grading/new?' . http_build_query(['subject_id' => $sid] + ($scope !== '' ? ['scope' => $scope] : []))];
     }
 
     public function new()
@@ -80,17 +117,49 @@ class GradingConfigs extends BaseController
     {
         $subjects = Lookup::teachingSubjects();
         $sid      = (int) $this->request->getGet('subject_id');
+        $sid      = (int) ($row['subject_id'] ?? (isset($subjects[$sid]) ? $sid : array_key_first($subjects)));
+        $grades   = self::gradeOptions($row);
+        $scope    = $row ? (! empty($row['grade_level']) ? 'g' . $row['grade_level'] : (string) $row['class_group_id']) : (string) $this->request->getGet('scope');
+        $scope    = $row || isset($grades[$scope]) ? $scope : '';
+        // Bobot jenjang baru diawali dari bobot "Semua kelas" mapel itu
+        $start = $row;
+        if (! $row && $scope !== '') {
+            $start = (new GradingConfigModel())->where('user_id', Auth::id())->where('academic_year_id', Period::yearId())->where('semester_id', Period::semesterId())
+                ->where('subject_id', $sid)->where('is_active', 1)->where('class_group_id', null)->where('grade_level', null)->first();
+        }
 
         return $this->render('grading/form', [
             'title'       => $row ? 'Ubah Bobot Nilai' : 'Tambah Bobot Nilai',
             'row'         => $row,
-            'set'         => $row ? GradeSheet::ofConfig($row) : GradeSheet::DEFAULTS,
+            'set'         => $start ? GradeSheet::ofConfig($start) : GradeSheet::DEFAULTS,
             'subjects'    => $subjects,
-            'subjectId'   => (int) ($row['subject_id'] ?? (isset($subjects[$sid]) ? $sid : array_key_first($subjects))),
+            'subjectId'   => $sid,
+            'scope'       => $scope,
+            'grades'      => $grades,
+            'defName'     => $scope !== '' && ! $row ? 'Bobot jenjang ' . int_to_roman((int) substr($scope, 1)) : 'Bobot nilai akhir',
             'classes'     => Lookup::teachingClasses(isset($row['class_group_id']) ? (int) $row['class_group_id'] : null),
             'needConfirm' => (bool) session('needConfirm'),
             'hasScores'   => $row ? $this->scoresInScope($row) > 0 : false,
         ]);
+    }
+
+    /** Pilihan jenjang pada form: ['g7' => 'Jenjang VII', …]; kosong bila kolomnya belum ada di database. */
+    private static function gradeOptions(?array $row): array
+    {
+        if (! SchemaRepair::hasColumn('grading_configs', 'grade_level')) {
+            return [];
+        }
+        $grades = Lookup::teachingGrades();
+        if (! empty($row['grade_level'])) {
+            $grades[(int) $row['grade_level']] = int_to_roman((int) $row['grade_level']);
+            ksort($grades);
+        }
+        $out = [];
+        foreach ($grades as $g => $roman) {
+            $out['g' . $g] = 'Jenjang ' . $roman;
+        }
+
+        return $out;
     }
 
     public function create()
@@ -109,12 +178,14 @@ class GradingConfigs extends BaseController
         if ($old) {
             $subjects[] = (int) $old['subject_id'];
         }
-        $rules = [
+        $grades  = self::gradeOptions($old);
+        $classes = array_keys(Lookup::teachingClasses(isset($old['class_group_id']) ? (int) $old['class_group_id'] : null));
+        $rules   = [
             'name'           => ['label' => 'Nama', 'rules' => 'required|max_length[100]'],
             'subject_id'     => ['label' => 'Mata pelajaran', 'rules' => 'required|in_list[' . implode(',', $subjects ?: [0]) . ']', 'errors' => ['in_list' => 'Pilih mapel yang Anda ajarkan.']],
-            // "Semua kelas" (kosong) atau kelas yang diajar
-            'class_group_id' => ['label' => 'Kelas', 'rules' => 'permit_empty|in_list[' . implode(',', array_keys(Lookup::teachingClasses(isset($old['class_group_id']) ? (int) $old['class_group_id'] : null)) ?: [0]) . ']',
-                'errors' => ['in_list' => 'Pilih kelas yang Anda ajar.']],
+            // "Semua kelas" (kosong), jenjang ("g7"), atau kelas yang diajar
+            'class_group_id' => ['label' => 'Cakupan', 'rules' => 'permit_empty|in_list[' . implode(',', array_merge(array_keys($grades), $classes) ?: [0]) . ']',
+                'errors' => ['in_list' => 'Pilih jenjang atau kelas yang Anda ajar.']],
         ];
         if (! $this->validate($rules)) {
             return $this->back('Periksa kembali isian yang ditandai.', $this->validator->getErrors());
@@ -134,15 +205,17 @@ class GradingConfigs extends BaseController
             return $this->back('Total bobot = ' . fmt_num($total) . '%. Total harus tepat 100%.');
         }
 
-        $data = [
+        $scope = (string) $this->request->getPost('class_group_id');
+        $grade = str_starts_with($scope, 'g') ? (int) substr($scope, 1) : null;
+        $data  = [
             'academic_year_id' => $old['academic_year_id'] ?? Period::yearId(),
             'semester_id'      => $old['semester_id'] ?? Period::semesterId(),
             'subject_id'       => (int) $this->request->getPost('subject_id'),
-            'class_group_id'   => ((int) $this->request->getPost('class_group_id')) ?: null,
+            'class_group_id'   => $grade ? null : ((int) $scope ?: null),
             'name'             => trim((string) $this->request->getPost('name')),
             'is_active'        => $this->request->getPost('is_active') ? 1 : 0,
             'user_id'          => $old['user_id'] ?? Auth::id(),
-        ] + $set;
+        ] + $set + (SchemaRepair::hasColumn('grading_configs', 'grade_level') ? ['grade_level' => $grade] : []);
         if (! $data['semester_id']) {
             return $this->back('Belum ada semester aktif.');
         }
@@ -152,11 +225,14 @@ class GradingConfigs extends BaseController
             $dup = (new GradingConfigModel())->where('user_id', $data['user_id'])->where('academic_year_id', $data['academic_year_id'])
                 ->where('semester_id', $data['semester_id'])->where('subject_id', $data['subject_id'])
                 ->where('class_group_id', $data['class_group_id'])->where('is_active', 1);
+            if (array_key_exists('grade_level', $data)) {
+                $dup->where('grade_level', $grade);
+            }
             if ($old) {
                 $dup->where('id !=', $old['id']);
             }
             if ($dup->countAllResults() > 0) {
-                return $this->back('Sudah ada pengaturan bobot aktif untuk cakupan mapel/kelas ini. Nonaktifkan yang lama atau ubah cakupannya.');
+                return $this->back('Sudah ada pengaturan bobot aktif untuk cakupan mapel, jenjang, atau kelas ini. Nonaktifkan yang lama atau ubah cakupannya.');
             }
         }
 
@@ -195,6 +271,10 @@ class GradingConfigs extends BaseController
             ->where('subject_id', $cfg['subject_id']);
         if (! empty($cfg['class_group_id'])) {
             $a->where('class_group_id', $cfg['class_group_id']);
+        } elseif (! empty($cfg['grade_level'])) {
+            $cls = array_column(db_connect()->table('class_groups')->select('id')->where('academic_year_id', $cfg['academic_year_id'])
+                ->where('grade_level', $cfg['grade_level'])->get()->getResultArray(), 'id');
+            $a->whereIn('class_group_id', $cls ?: [0]);
         }
         $ids = array_column($a->findAll(), 'id');
 

@@ -11,6 +11,14 @@ class Changelog
     /** @var list<array{version: string, date: string, notes: list<string>}> */
     public static array $releases = [
         [
+            'version' => '0.12.0',
+            'date'    => '2026-12-13',
+            'notes'   => [
+                'Bobot Nilai per jenjang: tiap mapel dapat memakai bobot dan KKTP berbeda untuk jenjang VII, VIII, dan IX. Urutannya: khusus kelas, jenjang, lalu semua kelas.',
+                'Halaman Bobot Nilai menampilkan satu tabel per mapel dengan kolom per jenjang, termasuk keterangan bila masih mengikuti semua kelas.',
+            ],
+        ],
+        [
             'version' => '0.11.0',
             'date'    => '2026-12-13',
             'notes'   => [

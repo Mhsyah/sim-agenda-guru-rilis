@@ -165,6 +165,33 @@ final class Lookup
         return self::$memo[$key];
     }
 
+    /**
+     * Jenjang yang diajar guru, per mapel bila $subjectId diisi (mapel tanpa pembagian kelas → semua jenjang yang diajar).
+     *
+     * @return array<int, string> [7 => 'VII', …]
+     */
+    public static function teachingGrades(?int $subjectId = null): array
+    {
+        $ids = array_keys(self::teachingClasses());
+        $db  = db_connect();
+        if ($subjectId && Auth::isTeacher()) {
+            $own = [];
+            foreach (['user_teaching', 'teaching_schedules'] as $t) {
+                $own = array_merge($own, array_column($db->table($t)->distinct()->select('class_group_id')
+                    ->where('user_id', (int) Auth::id())->where('subject_id', $subjectId)->get()->getResultArray(), 'class_group_id'));
+            }
+            $ids = array_intersect($ids, array_map('intval', $own)) ?: $ids;
+        }
+        $grades = $ids ? array_column($db->table('class_groups')->distinct()->select('grade_level')->whereIn('id', $ids)
+            ->where('grade_level IS NOT NULL')->orderBy('grade_level', 'ASC')->get()->getResultArray(), 'grade_level') : [];
+        $out = [];
+        foreach ($grades as $g) {
+            $out[(int) $g] = int_to_roman((int) $g);
+        }
+
+        return $out;
+    }
+
     public static function teachingClasses(?int $keepId = null): array
     {
         $all  = self::classes();

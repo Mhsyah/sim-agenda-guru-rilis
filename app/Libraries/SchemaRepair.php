@@ -71,6 +71,7 @@ final class SchemaRepair
             'w_asts'     => ['type' => 'DECIMAL', 'constraint' => '5,2', 'null' => true],
             'w_asas'     => ['type' => 'DECIMAL', 'constraint' => '5,2', 'null' => true],
             'kktp'       => ['type' => 'DECIMAL', 'constraint' => '5,2', 'null' => true],
+            'grade_level' => ['type' => 'SMALLINT', 'null' => true], // bobot khusus satu jenjang
         ],
     ];
 

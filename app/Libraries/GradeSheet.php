@@ -15,7 +15,7 @@ final class GradeSheet
     public const DEFAULTS = ['w_formatif' => 50.0, 'w_asts' => 25.0, 'w_asas' => 25.0, 'kktp' => 78.0];
 
     /**
-     * Pengaturan yang berlaku untuk satu kelas: Bobot Nilai khusus kelas → Bobot Nilai semua kelas → bawaan.
+     * Pengaturan yang berlaku untuk satu kelas: Bobot Nilai khusus kelas → jenjang → semua kelas → bawaan.
      *
      * @return array{w_formatif: float, w_asts: float, w_asas: float, kktp: float}
      */
@@ -35,6 +35,17 @@ final class GradeSheet
 
         return ['w_formatif' => (float) $cfg['w_formatif'], 'w_asts' => (float) $cfg['w_asts'], 'w_asas' => (float) $cfg['w_asas'],
             'kktp' => (float) ($cfg['kktp'] ?? self::DEFAULTS['kktp'])];
+    }
+
+    /** Cakupan pengaturan dalam kata, mis. "jenjang VII". */
+    public static function scopeLabel(?array $cfg): string
+    {
+        return match (true) {
+            $cfg === null                   => 'bawaan',
+            ! empty($cfg['class_group_id']) => 'khusus kelas ini',
+            ! empty($cfg['grade_level'])    => 'jenjang ' . int_to_roman((int) $cfg['grade_level']),
+            default                         => 'semua kelas',
+        };
     }
 
     public static function totalWeight(array $set): float
