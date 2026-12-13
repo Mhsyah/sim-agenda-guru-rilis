@@ -16,7 +16,7 @@ final class KktpRecap
     {
         $db = db_connect();
         // Satu asesmen dapat mengukur beberapa TP: nilainya dihitung untuk setiap TP itu
-        $assess = $db->table('assessments a')->select('a.id, a.max_score, a.missing_policy, ao.learning_objective_id, lo.code, lo.description, lo.kktp_intervals, lo.atp_order')
+        $assess = $db->table('assessments a')->select('a.id, a.max_score, a.missing_policy, t.code AS type_code, ao.learning_objective_id, lo.code, lo.description, lo.kktp_intervals, lo.atp_order')
             ->join('assessment_objectives ao', 'ao.assessment_id = a.id')
             ->join('assessment_types t', 't.id = a.assessment_type_id')->where('t.code !=', 'DIAG')
             ->join('learning_objectives lo', 'lo.id = ao.learning_objective_id')
@@ -34,12 +34,13 @@ final class KktpRecap
 
         $scores = [];
         if ($assess) {
-            foreach ($db->table('assessment_scores')->select('assessment_id, student_id, score, is_missing')
+            foreach ($db->table('assessment_scores')->select('assessment_id, student_id, score, is_missing, ' . Remedial::column(), false)
                 ->whereIn('assessment_id', array_values(array_unique(array_column($assess, 'id'))))->get()->getResultArray() as $s) {
                 $scores[(int) $s['assessment_id']][(int) $s['student_id']] = $s;
             }
         }
         $students = RecapService::enrolledStudents($classId);
+        $kktp     = GradeSheet::settings($userId, $subjectId, $yearId, $semesterId, $classId)['kktp'];
         $rows     = [];
         $summary  = [];
         foreach ($students as $st) {
@@ -52,16 +53,9 @@ final class KktpRecap
                     if (! $sc) {
                         continue;
                     }
-                    if ((int) $sc['is_missing'] === 1) {
-                        if (($a['missing_policy'] ?? 'nol') === 'abaikan') {
-                            continue;
-                        }
-                        $vals[] = 0.0;
-
-                        continue;
-                    }
-                    if ($sc['score'] !== null && (float) $a['max_score'] > 0) {
-                        $vals[] = (float) $sc['score'] / (float) $a['max_score'] * 100;
+                    $n = Remedial::normalize($sc, ['code' => $a['type_code']] + $a, $kktp);
+                    if ($n !== null) {
+                        $vals[] = $n['used'];
                     }
                 }
                 $avg   = $vals ? array_sum($vals) / count($vals) : null;

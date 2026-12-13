@@ -61,6 +61,53 @@ final class SchemaRepair
     /** Tabel yang bisa diperbaiki otomatis → [definisi kolom, indeks]. */
     private const REPAIRABLE = ['teacher_activities', 'student_followups', 'grade_sheet_settings'];
 
+    /** Kolom tambahan yang wajib ada: tabel → [kolom => definisi]. */
+    private const COLUMNS = [
+        'assessment_scores' => [
+            'remedial' => ['type' => 'DECIMAL', 'constraint' => '6,2', 'null' => true],
+        ],
+        'grading_configs' => [
+            'w_formatif' => ['type' => 'DECIMAL', 'constraint' => '5,2', 'null' => true],
+            'w_asts'     => ['type' => 'DECIMAL', 'constraint' => '5,2', 'null' => true],
+            'w_asas'     => ['type' => 'DECIMAL', 'constraint' => '5,2', 'null' => true],
+            'kktp'       => ['type' => 'DECIMAL', 'constraint' => '5,2', 'null' => true],
+        ],
+    ];
+
+    public static function hasColumn(string $table, string $column, $db = null): bool
+    {
+        $db ??= db_connect();
+        $db->resetDataCache();
+
+        return in_array($column, $db->getFieldNames($table), true);
+    }
+
+    /** Tambahkan kolom yang belum ada. @return list<string> "tabel.kolom" yang dibuat */
+    public static function ensureColumns($forge = null, $db = null): array
+    {
+        $db    ??= db_connect();
+        $forge ??= \Config\Database::forge($db);
+        $made = [];
+        foreach (self::COLUMNS as $table => $cols) {
+            foreach ($cols as $name => $def) {
+                if (self::hasColumn($table, $name, $db)) {
+                    continue;
+                }
+                $forge->addColumn($table, [$name => $def]);
+                if (! self::hasColumn($table, $name, $db)) {
+                    $err = $db->error();
+
+                    throw new RuntimeException('Kolom ' . $table . '.' . $name . ' gagal dibuat' . (! empty($err['message']) ? ': ' . $err['message'] : '.'));
+                }
+                $made[] = $table . '.' . $name;
+            }
+        }
+        $db->resetDataCache();
+        Remedial::reset();
+
+        return $made;
+    }
+
     private static function definition(string $table): array
     {
         return match ($table) {
@@ -127,7 +174,16 @@ final class SchemaRepair
             return [];
         }
 
-        return array_values(array_filter(self::REPAIRABLE, static fn ($t) => ! in_array($db->prefixTable($t), $all, true)));
+        $missing = array_values(array_filter(self::REPAIRABLE, static fn ($t) => ! in_array($db->prefixTable($t), $all, true)));
+        foreach (self::COLUMNS as $table => $cols) {
+            if (in_array($db->prefixTable($table), $all, true)) {
+                foreach (array_diff(array_keys($cols), $db->getFieldNames($table)) as $c) {
+                    $missing[] = $table . '.' . $c;
+                }
+            }
+        }
+
+        return $missing;
     }
 
     /** Buat tabel teacher_activities bila belum ada; galat dari server ditampilkan apa adanya. */
@@ -160,10 +216,15 @@ final class SchemaRepair
     public static function repair(): array
     {
         $made = [];
-        foreach (self::missing() as $t) {
-            if (self::ensure($t)) {
+        $missing = self::missing();
+        foreach ($missing as $t) {
+            if (! str_contains($t, '.') && self::ensure($t)) {
                 $made[] = $t;
             }
+        }
+        if (array_filter($missing, static fn ($t) => str_contains($t, '.'))) {
+            $made = array_merge($made, self::ensureColumns());
+            GradeSheet::convertLegacy();
         }
 
         return $made;

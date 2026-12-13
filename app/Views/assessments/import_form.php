@@ -20,7 +20,7 @@ $error ??= session('error');
     <?php if ($error): ?><div class="alert alert-error" role="alert"><?= icon('alert', 'size-5 shrink-0') ?> <?= esc($error) ?></div><?php endif ?>
     <ol class="ml-5 list-decimal space-y-1 text-sm text-muted">
         <li><a class="font-semibold" href="<?= site_url('assessments/' . $a['id'] . '/scores/template') ?>"><?= icon('download', 'size-4 inline') ?> Unduh template</a> — berisi NIS, NISN, dan nama siswa kelas <?= esc($a['class_name']) ?> (nilai yang sudah ada ikut terisi).</li>
-        <li>Isi kolom <strong>nilai</strong> (0–<?= fmt_num($a['max_score']) ?>), <strong>tidak_kumpul</strong> (isi “ya” bila tidak mengumpulkan), dan <strong>catatan</strong> bila perlu. Simpan sebagai .csv atau .xlsx.</li>
+        <li>Isi kolom <strong>nilai</strong> (0–<?= fmt_num($a['max_score']) ?>), <?php if (in_array($a['type_code'], \App\Libraries\Remedial::TYPES, true)): ?><strong>remedial</strong> (bila ada), <?php endif ?><strong>tidak_kumpul</strong> (isi “ya” bila tidak mengumpulkan), dan <strong>catatan</strong> bila perlu. Simpan sebagai .csv atau .xlsx.</li>
         <li>Unggah file, periksa pratinjau, lalu klik <strong>Simpan nilai</strong>. Baris yang nilainya kosong dilewati.</li>
     </ol>
     <div class="field">

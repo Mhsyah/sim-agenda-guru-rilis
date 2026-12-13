@@ -332,8 +332,12 @@ class Reports extends BaseController
         $a    = $aid ? (new AssessmentModel())->where('user_id', Auth::id())->find($aid) : null;
         $vals = [];
         $pdbk = false;
+        $rem  = false;
         if ($a) {
             $scores = array_column((new ScoreModel())->where('assessment_id', $aid)->findAll(), null, 'student_id');
+            $rem    = (bool) array_filter($scores, static fn ($s) => ($s['remedial'] ?? null) !== null);
+            $kktp   = $rem ? \App\Libraries\GradeSheet::settings((int) $a['user_id'], (int) $a['subject_id'], (int) $a['academic_year_id'], (int) $a['semester_id'], (int) $a['class_group_id'])['kktp'] : 0.0;
+            $cap    = $kktp / 100 * (float) $a['max_score'];
             foreach (RecapService::enrolledStudents((int) $a['class_group_id']) as $i => $st) {
                 $sc   = $scores[$st['id']] ?? null;
                 $val  = $sc ? ((int) ($sc['is_missing'] ?? 0) ? 'Tidak kumpul' . (($a['missing_policy'] ?? 'nol') === 'nol' ? ' (0)' : '') : fmt_num($sc['score'])) : 'Belum diinput';
@@ -341,8 +345,11 @@ class Reports extends BaseController
                     $vals[] = (float) $sc['score'];
                 }
                 $pdbk   = $pdbk || ! empty($st['is_pdbk']);
-                $body[] = [$i + 1, $st['nis'], ['text' => $st['full_name'], 'html' => esc($st['full_name']) . pdbk_badge($st)], $val, $sc['notes'] ?? ''];
-                $csv[]  = [$i + 1, $st['nis'], $st['full_name'], $val, $sc['notes'] ?? ''];
+                // Ada siswa remedial → tampilkan nilai murni, remedial, dan nilai yang dipakai
+                $extra  = ! $rem ? [] : [isset($sc['remedial']) ? fmt_num($sc['remedial']) : '',
+                    $sc && (isset($sc['remedial']) || ! (int) ($sc['is_missing'] ?? 0)) ? fmt_num(\App\Libraries\Remedial::used((float) $sc['score'], isset($sc['remedial']) ? (float) $sc['remedial'] : null, $cap)) : ''];
+                $body[] = array_merge([$i + 1, $st['nis'], ['text' => $st['full_name'], 'html' => esc($st['full_name']) . pdbk_badge($st)], $val], $extra, [$sc['notes'] ?? '']);
+                $csv[]  = array_merge([$i + 1, $st['nis'], $st['full_name'], $val], $extra, [$sc['notes'] ?? '']);
             }
         }
         $info = $a ? db_connect()->table('assessments a')->select('t.code, t.name AS type_name, cg.name AS class_name, s.name AS subject_name')
@@ -357,7 +364,7 @@ class Reports extends BaseController
             'empty'        => ! $opts ? 'Belum ada asesmen untuk mapel yang Anda ajarkan pada semester ini.'
                 : ($a && ! $body ? 'Kelas asesmen ini belum memiliki siswa aktif. Tempatkan siswa melalui Data Siswa (admin).' : null),
             'subtitle'     => $a ? ($opts[$aid] ?? '') . ' · Maks. ' . fmt_num($a['max_score']) : 'Belum ada asesmen pada semester ini.',
-            'head'         => ['No', 'NIS', 'Nama', 'Nilai', 'Catatan'],
+            'head'         => $head = $rem ? ['No', 'NIS', 'Nama', 'Nilai Murni', 'Remedial', 'Nilai Dipakai', 'Catatan'] : ['No', 'NIS', 'Nama', 'Nilai', 'Catatan'],
             'body'         => $body,
             'pdbkLegend'   => $pdbk,
             'printTitle'   => 'Daftar Nilai Asesmen',
@@ -367,9 +374,10 @@ class Reports extends BaseController
                 'Jumlah siswa dinilai: ' . count($vals) . ' dari ' . count($body) . ($vals ? ' · rata-rata ' . fmt_num(array_sum($vals) / count($vals), 1) . ' · tertinggi ' . fmt_num(max($vals)) . ' · terendah ' . fmt_num(min($vals)) : '') . '.',
                 'Siswa tidak mengumpulkan: ' . strtolower(Assessments::MISSING_POLICIES[$a['missing_policy'] ?? 'nol'] ?? '') . '. “Belum diinput” berarti nilai belum diisi (bukan nol).',
                 'Nilai dalam skala 0–' . fmt_num($a['max_score']) . '; pada rekap dinormalisasi ke skala 0–100.',
+                ...($rem ? ['Remedial: siswa di bawah KKTP (' . fmt_num($kktp) . ') memakai nilai remedial, paling tinggi sebesar KKTP. Statistik di atas memakai nilai murni.'] : []),
             ] : [],
             'sign'         => (bool) $a,
-            'csv'          => [['No', 'NIS', 'Nama', 'Nilai', 'Catatan'], $csv],
+            'csv'          => [$head, $csv],
         ];
     }
 

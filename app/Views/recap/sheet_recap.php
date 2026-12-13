@@ -23,7 +23,7 @@ $tpSer = static function (string $field) use ($tps, $rc, $pal) {
     return $out;
 };
 ?>
-<p class="mb-3 text-sm text-muted">Ringkasan eksekutif rekapitulasi penilaian <?= esc($subjectName) ?> kelas <?= esc($gradeLabel) ?> · Semester <?= esc($period['semester']['name'] ?? '') ?> · <?= esc($period['year']['name'] ?? '') ?> · KKTP / batas tuntas <strong><?= fmt_num($set['kktp'], 0) ?></strong></p>
+<p class="mb-3 text-sm text-muted">Ringkasan eksekutif rekapitulasi penilaian <?= esc($subjectName) ?> kelas <?= esc($gradeLabel) ?> · Semester <?= esc($period['semester']['name'] ?? '') ?> · <?= esc($period['year']['name'] ?? '') ?> · KKTP <strong><?= $grade['mixed'] ? 'mengikuti kelas' : fmt_num($set['kktp']) ?></strong></p>
 <div class="table-wrap gs-wrap">
     <table class="table gs-table text-sm">
         <caption>Rekap nilai per kelas</caption>
@@ -81,11 +81,11 @@ $tpSer = static function (string $field) use ($tps, $rc, $pal) {
         </table></div>
     </section>
 </div>
-<div class="mt-4 card text-sm" style="max-width: 32rem">
-    <p class="font-semibold">Bobot nilai akhir (total <?= fmt_num($set['w_formatif'] + $set['w_asts'] + $set['w_asas'], 0) ?>%)</p>
-    <ul class="mt-1 grid gap-0.5 text-muted">
-        <li>Rata-rata Formatif (TP): <strong class="text-ink"><?= fmt_num($set['w_formatif'], 0) ?>%</strong></li>
-        <li>ASTS (Sumatif Tengah Semester): <strong class="text-ink"><?= fmt_num($set['w_asts'], 0) ?>%</strong></li>
-        <li>ASAS (Sumatif Akhir Semester): <strong class="text-ink"><?= fmt_num($set['w_asas'], 0) ?>%</strong></li>
-    </ul>
-</div>
+<table class="gw-table mt-5">
+    <caption class="sr-only">Bobot nilai akhir</caption>
+    <thead><tr><th scope="col">Bobot nilai akhir</th><?php foreach ($grade['mixed'] ? $grade['sets'] : [$set] as $cid => $x): ?><th scope="col"><?= $grade['mixed'] ? esc($grade['sheets'][$cid]['name']) : fmt_num(\App\Libraries\GradeSheet::totalWeight($x)) . '%' ?></th><?php endforeach ?></tr></thead>
+    <tbody>
+        <?php foreach (\App\Controllers\GradingConfigs::PARTS as $k => [$l]): ?><tr><th scope="row"><?= esc($l) ?></th><?php foreach ($grade['mixed'] ? $grade['sets'] : [$set] as $x): ?><td><?= fmt_num($x[$k]) ?>%</td><?php endforeach ?></tr><?php endforeach ?>
+        <tr class="gw-kktp"><th scope="row">KKTP (batas tuntas)</th><?php foreach ($grade['mixed'] ? $grade['sets'] : [$set] as $x): ?><td><?= fmt_num($x['kktp']) ?></td><?php endforeach ?></tr>
+    </tbody>
+</table>

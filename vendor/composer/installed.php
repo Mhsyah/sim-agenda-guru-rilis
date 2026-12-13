@@ -3,7 +3,7 @@
         'name' => 'codeigniter4/appstarter',
         'pretty_version' => 'dev-main',
         'version' => 'dev-main',
-        'reference' => 'b7c58e3151aa87ced517a09a3b70492330ffc480',
+        'reference' => '8393b3cde4446e1b20c1058905fe7d66dffddc7a',
         'type' => 'project',
         'install_path' => __DIR__ . '/../../',
         'aliases' => array(),
@@ -13,7 +13,7 @@
         'codeigniter4/appstarter' => array(
             'pretty_version' => 'dev-main',
             'version' => 'dev-main',
-            'reference' => 'b7c58e3151aa87ced517a09a3b70492330ffc480',
+            'reference' => '8393b3cde4446e1b20c1058905fe7d66dffddc7a',
             'type' => 'project',
             'install_path' => __DIR__ . '/../../',
             'aliases' => array(),

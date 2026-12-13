@@ -4,9 +4,11 @@ namespace App\Controllers;
 
 use App\Libraries\Audit;
 use App\Libraries\Auth;
+use App\Libraries\GradeSheet;
 use App\Libraries\Lookup;
 use App\Libraries\Period;
 use App\Libraries\RecapService;
+use App\Libraries\Remedial;
 use App\Models\AssessmentModel;
 use App\Models\AssessmentTypeModel;
 use App\Models\ScoreModel;
@@ -227,6 +229,10 @@ class Assessments extends CrudController
         } else {
             $max = db_connect()->table('assessment_scores')->selectMax('score')
                 ->where('assessment_id', $old['id'])->get()->getRowArray()['score'] ?? null;
+            if (Remedial::ready()) {
+                $rem = db_connect()->table('assessment_scores')->selectMax('remedial')->where('assessment_id', $old['id'])->get()->getRowArray()['remedial'] ?? null;
+                $max = $rem !== null ? max((float) $max, (float) $rem) : $max;
+            }
             if ($max !== null && (float) $data['max_score'] < (float) $max) {
                 return 'Nilai maksimum tidak boleh lebih kecil dari nilai tertinggi yang sudah diinput (' . fmt_num($max) . ').';
             }
@@ -267,11 +273,19 @@ class Assessments extends CrudController
             'a'        => $a,
             'students' => RecapService::enrolledStudents((int) $a['class_group_id']),
             'scores'   => array_column((new ScoreModel())->where('assessment_id', $id)->findAll(), null, 'student_id'),
+            'remKktp'  => self::remedialKktp($a),
             // KKTP dari TP yang diukur (bila asesmen terhubung ke TP)
             'kktp'     => $a['learning_objective_id'] ? db_connect()->table('learning_objectives')->select('code, description, kktp_criteria, kktp_intervals')
                 ->where('id', (int) $a['learning_objective_id'])->get()->getRowArray() : null,
             'tpCodes'  => ($ids = self::objectivesOf($id)) ? array_column(db_connect()->table('learning_objectives')->select('code')->whereIn('id', $ids)->get()->getResultArray(), 'code') : [],
         ]);
+    }
+
+    /** KKTP untuk aturan remedial, atau null bila jenis asesmen ini tidak memakai remedial. */
+    private static function remedialKktp(array $a): ?float
+    {
+        return in_array($a['type_code'], Remedial::TYPES, true) && Remedial::ready()
+            ? GradeSheet::settings((int) $a['user_id'], (int) $a['subject_id'], (int) $a['academic_year_id'], (int) $a['semester_id'], (int) $a['class_group_id'])['kktp'] : null;
     }
 
     // ---------------------------------------------------------------- Impor nilai (template → pratinjau → simpan)
@@ -354,13 +368,17 @@ class Assessments extends CrudController
         $valid    = array_column(RecapService::enrolledStudents((int) $a['class_group_id']), null, 'id');
         $clean    = [];
         $notes    = [];
-        foreach ((array) $job['apply'] as $sid => [$val, $note]) {
+        $remedial = [];
+        foreach ((array) $job['apply'] as $sid => $item) {
             if (isset($valid[(int) $sid])) {
-                $clean[(int) $sid] = $val;
-                $notes[(int) $sid] = $note;
+                $clean[(int) $sid] = $item[0];
+                $notes[(int) $sid] = $item[1];
+                if (isset($item[2])) { // remedial kosong di file = remedial lama dipertahankan
+                    $remedial[(int) $sid] = $item[2];
+                }
             }
         }
-        $changes = $this->persistScores($id, $clean, $notes, 'scores_import');
+        $changes = $this->persistScores($id, $clean, $notes, 'scores_import', $remedial);
 
         return redirect()->to(site_url('assessments/' . $id . '/scores'))
             ->with('success', $changes ? count($changes) . ' nilai berhasil diimpor.' : 'Tidak ada perubahan nilai dari file.');
@@ -414,23 +432,41 @@ class Assessments extends CrudController
             }
             $clean[$sid] = round((float) $raw, 2);
         }
+        $remedial = [];
+        foreach (self::remedialKktp($a) !== null ? (array) ($this->request->getPost('remedial') ?? []) : [] as $sid => $raw) {
+            $sid = (int) $sid;
+            $raw = str_replace(',', '.', trim((string) $raw));
+            if (! isset($students[$sid]) || isset($errors['score.' . $sid])) {
+                continue;
+            }
+            if ($raw === '') {
+                $remedial[$sid] = null;
+            } elseif (! is_numeric($raw) || (float) $raw < 0 || (float) $raw > $max) {
+                $errors['remedial.' . $sid] = 'Remedial harus angka 0–' . fmt_num($max) . '.';
+            } elseif (($clean[$sid] ?? null) === null) {
+                $errors['remedial.' . $sid] = 'Isi nilai murni dulu, atau centang Tidak kumpul.';
+            } else {
+                $remedial[$sid] = round((float) $raw, 2);
+            }
+        }
         if ($errors) {
             return redirect()->back()->withInput()->with('errors', $errors)
-                ->with('error', count($errors) . ' nilai di luar rentang 0–' . fmt_num($max) . ' dan belum disimpan. Perbaiki isian yang ditandai.');
+                ->with('error', count($errors) . ' isian belum benar (rentang nilai 0–' . fmt_num($max) . ') dan belum disimpan. Perbaiki isian yang ditandai.');
         }
 
-        $changes = $this->persistScores($id, $clean, $notes, 'scores_update');
+        $changes = $this->persistScores($id, $clean, $notes, 'scores_update', $remedial);
 
         return redirect()->to(site_url('assessments/' . $id . '/scores'))
             ->with('success', $changes ? count($changes) . ' perubahan nilai tersimpan.' : 'Tidak ada perubahan nilai.');
     }
 
     /**
-     * Simpan nilai: $clean[sid] = angka | 'missing' | null (hapus). Mengembalikan daftar perubahan (untuk audit).
+     * Simpan nilai: $clean[sid] = angka | 'missing' | null (hapus); $remedial[sid] = angka | null (hapus), tanpa kunci = tidak diubah.
+     * Mengembalikan daftar perubahan (untuk audit).
      *
      * @return array<int, array{0: mixed, 1: mixed}>
      */
-    private function persistScores(int $id, array $clean, array $notes, string $action): array
+    private function persistScores(int $id, array $clean, array $notes, string $action, array $remedial = []): array
     {
         $existing = array_column((new ScoreModel())->where('assessment_id', $id)->findAll(), null, 'student_id');
         $changes  = [];
@@ -449,17 +485,22 @@ class Assessments extends CrudController
             }
             $miss = $val === 'missing' ? 1 : 0;
             $num  = $miss ? 0.0 : $val;
-            $log  = $miss ? 'tidak kumpul' : $val;
+            $was  = isset($cur['remedial']) ? (float) $cur['remedial'] : null;
+            $rem  = array_key_exists($sid, $remedial) ? $remedial[$sid] : $was;
+            $text = static fn ($missing, $score, $r) => ($missing ? 'tidak kumpul' : $score) . ($r !== null ? ' (remedial ' . $r . ')' : '');
+            $log  = $rem === null ? ($miss ? 'tidak kumpul' : $val) : $text($miss, $num, $rem);
+            $data = ['score' => $num, 'notes' => $note, 'is_missing' => $miss] + ($rem !== $was ? ['remedial' => $rem] : []);
             if ($cur) {
                 $wasMiss = (int) ($cur['is_missing'] ?? 0);
-                if ((float) $cur['score'] !== $num || ($cur['notes'] ?? null) !== $note || $wasMiss !== $miss) {
-                    (new ScoreModel())->update($cur['id'], ['score' => $num, 'notes' => $note, 'is_missing' => $miss]);
-                    if ((float) $cur['score'] !== $num || $wasMiss !== $miss) {
-                        $changes[$sid] = [$wasMiss ? 'tidak kumpul' : (float) $cur['score'], $log];
+                $scored  = (float) $cur['score'] !== $num || $wasMiss !== $miss || $rem !== $was;
+                if ($scored || ($cur['notes'] ?? null) !== $note) {
+                    (new ScoreModel())->update($cur['id'], $data);
+                    if ($scored) {
+                        $changes[$sid] = [$was === null ? ($wasMiss ? 'tidak kumpul' : (float) $cur['score']) : $text($wasMiss, (float) $cur['score'], $was), $log];
                     }
                 }
             } else {
-                (new ScoreModel())->insert(['assessment_id' => $id, 'student_id' => $sid, 'score' => $num, 'notes' => $note, 'is_missing' => $miss]);
+                (new ScoreModel())->insert(['assessment_id' => $id, 'student_id' => $sid] + $data);
                 $changes[$sid] = [null, $log];
             }
         }

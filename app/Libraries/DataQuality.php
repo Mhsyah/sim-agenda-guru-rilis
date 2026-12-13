@@ -211,7 +211,7 @@ final class DataQuality
             $cfgs   = $db->table('grading_configs')->where('semester_id', $semesterId)->where('is_active', 1)->get()->getResultArray();
             $cfgOk  = 0;
             foreach ($cfgs as $c) {
-                $sum = (float) ($db->table('grading_config_items')->selectSum('weight_percent')->where('grading_config_id', $c['id'])->where('is_enabled', 1)->get()->getRowArray()['weight_percent'] ?? 0);
+                $sum = GradeSheet::totalWeight(GradeSheet::ofConfig($c));
                 $cfgOk += abs($sum - 100) < 0.01 ? 1 : 0;
             }
             $withScores = array_filter($asm, static fn ($a) => $a['first_at']);

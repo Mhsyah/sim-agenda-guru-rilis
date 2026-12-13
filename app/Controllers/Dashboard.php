@@ -3,14 +3,12 @@
 namespace App\Controllers;
 
 use App\Libraries\Auth;
-use App\Libraries\GradeCalculator;
 use App\Libraries\Period;
 use App\Libraries\RecapService;
 use App\Models\AgendaModel;
 use App\Models\AssessmentModel;
 use App\Models\CalendarEventModel;
 use App\Models\EnrollmentModel;
-use App\Models\GradingConfigItemModel;
 use App\Models\GradingConfigModel;
 
 class Dashboard extends BaseController
@@ -96,9 +94,9 @@ class Dashboard extends BaseController
                 $data['incomplete'] = array_slice(array_values(array_filter($rows, static fn ($r) => (int) $r['graded'] < (int) $r['enrolled'])), 0, 5);
 
                 foreach ((new GradingConfigModel())->where('user_id', $uid)->where('academic_year_id', $yid)->where('semester_id', $sid)->where('is_active', 1)->findAll() as $c) {
-                    $check = GradeCalculator::validateWeights(RecapService::weightsOf($c));
-                    if (! $check['valid']) {
-                        $data['invalidConfigs'][] = $c + ['sum' => $check['sum']];
+                    $sum = \App\Libraries\GradeSheet::totalWeight(\App\Libraries\GradeSheet::ofConfig($c));
+                    if (abs($sum - 100) > 0.01) {
+                        $data['invalidConfigs'][] = $c + ['sum' => $sum];
                     }
                 }
             }

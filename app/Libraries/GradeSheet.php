@@ -3,7 +3,8 @@
 namespace App\Libraries;
 
 /**
- * Daftar nilai berformat sekolah (seperti file Excel "Daftar Nilai"):
+ * Daftar nilai berformat sekolah (seperti file Excel "Daftar Nilai"). Bobot & KKTP dari menu Bobot Nilai;
+ * nilai di bawah KKTP yang diremedialkan memakai aturan App\Libraries\Remedial.
  * - Per kelas: Nilai per TP (rata-rata Tugas Harian + UH yang terhubung ke TP), Rata-rata Formatif, ASTS, ASAS,
  *   Nilai Akhir (bobot dari komponen yang tersedia), Predikat (A ≥ 90, B ≥ 80, C ≥ 70, D), Peringkat, Status (≥ KKTP → Tuntas).
  * - Per jenjang: gabungan semua kelas dengan peringkat paralel + rekap per kelas (Rekap & Grafik).
@@ -13,26 +14,118 @@ final class GradeSheet
 {
     public const DEFAULTS = ['w_formatif' => 50.0, 'w_asts' => 25.0, 'w_asas' => 25.0, 'kktp' => 78.0];
 
-    /** Pengaturan bobot & KKTP guru untuk mapel ini (bawaan: 50/25/25, KKTP 78). */
-    public static function settings(int $userId, int $subjectId, int $yearId): array
+    /**
+     * Pengaturan yang berlaku untuk satu kelas: Bobot Nilai khusus kelas → Bobot Nilai semua kelas → bawaan.
+     *
+     * @return array{w_formatif: float, w_asts: float, w_asas: float, kktp: float}
+     */
+    public static function settings(int $userId, int $subjectId, int $yearId, int $semId, int $classId): array
     {
-        $row = SchemaRepair::has('grade_sheet_settings') ? db_connect()->table('grade_sheet_settings')
-            ->where('user_id', $userId)->where('subject_id', $subjectId)->where('academic_year_id', $yearId)->get()->getRowArray() : null;
+        $cfg = RecapService::resolveConfig($yearId, $semId, $classId, $subjectId, $userId);
 
-        return $row ? array_map('floatval', array_intersect_key($row, self::DEFAULTS)) : self::DEFAULTS;
+        return $cfg ? self::ofConfig($cfg) : self::DEFAULTS;
     }
 
-    public static function saveSettings(int $userId, int $subjectId, int $yearId, array $set): void
+    /** Bobot & KKTP dari satu baris grading_configs (bobot lama yang belum dikonversi dihitung dari jenis asesmennya). */
+    public static function ofConfig(array $cfg): array
     {
-        SchemaRepair::ensure('grade_sheet_settings');
-        $db   = db_connect();
-        $data = array_map(static fn ($v) => round((float) $v, 2), array_intersect_key($set, self::DEFAULTS)) + ['updated_at' => date('Y-m-d H:i:s')];
-        $q    = $db->table('grade_sheet_settings')->where('user_id', $userId)->where('subject_id', $subjectId)->where('academic_year_id', $yearId);
-        if ($q->countAllResults()) {
-            $db->table('grade_sheet_settings')->where('user_id', $userId)->where('subject_id', $subjectId)->where('academic_year_id', $yearId)->update($data);
-        } else {
-            $db->table('grade_sheet_settings')->insert($data + ['user_id' => $userId, 'subject_id' => $subjectId, 'academic_year_id' => $yearId]);
+        if (($cfg['w_formatif'] ?? null) === null) {
+            return self::legacyWeights((int) $cfg['id']) + ['kktp' => (float) ($cfg['kktp'] ?? self::DEFAULTS['kktp'])];
         }
+
+        return ['w_formatif' => (float) $cfg['w_formatif'], 'w_asts' => (float) $cfg['w_asts'], 'w_asas' => (float) $cfg['w_asas'],
+            'kktp' => (float) ($cfg['kktp'] ?? self::DEFAULTS['kktp'])];
+    }
+
+    public static function totalWeight(array $set): float
+    {
+        return round($set['w_formatif'] + $set['w_asts'] + $set['w_asas'], 2);
+    }
+
+    /** KKTP per asesmen (guru, mapel, semester, kelas) dengan cache selama satu perhitungan. */
+    public static function kktpResolver(int $yearId): \Closure
+    {
+        $memo = [];
+
+        return static function (array $a) use (&$memo, $yearId): float {
+            $k = $a['user_id'] . '|' . $a['subject_id'] . '|' . $a['semester_id'] . '|' . $a['class_group_id'];
+
+            return $memo[$k] ??= self::settings((int) $a['user_id'], (int) $a['subject_id'], $yearId, (int) $a['semester_id'], (int) $a['class_group_id'])['kktp'];
+        };
+    }
+
+    /** Konversi bobot lama: Tugas + UH → Formatif, ATS → ASTS, AAS → ASAS. */
+    private static function legacyWeights(int $configId, $db = null): array
+    {
+        $db ??= db_connect();
+        $w = ['w_formatif' => 0.0, 'w_asts' => 0.0, 'w_asas' => 0.0];
+        foreach ($db->table('grading_config_items i')->select('i.weight_percent, t.code')->join('assessment_types t', 't.id = i.assessment_type_id')
+            ->where('i.grading_config_id', $configId)->where('i.is_enabled', 1)->get()->getResultArray() as $r) {
+            $k = ['TGS' => 'w_formatif', 'UH' => 'w_formatif', 'ATS' => 'w_asts', 'AAS' => 'w_asas'][$r['code']] ?? null;
+            if ($k) {
+                $w[$k] += (float) $r['weight_percent'];
+            }
+        }
+
+        return $w;
+    }
+
+    /** Pindahkan pengaturan lama ke Bobot Nilai; aman dijalankan berulang (hanya mengisi yang masih kosong). */
+    public static function convertLegacy($db = null): void
+    {
+        $db ??= db_connect();
+        $now   = date('Y-m-d H:i:s');
+        $panel = [];
+        if (SchemaRepair::has('grade_sheet_settings', $db)) {
+            foreach ($db->table('grade_sheet_settings')->get()->getResultArray() as $g) {
+                $sum = (float) $g['w_formatif'] + (float) $g['w_asts'] + (float) $g['w_asas'];
+                if ($sum <= 0) {
+                    continue;
+                }
+                // Panel lama membolehkan total ≠ 100% dan menghitung proporsional → disetarakan menjadi 100%
+                $f = round((float) $g['w_formatif'] / $sum * 100, 2);
+                $t = round((float) $g['w_asts'] / $sum * 100, 2);
+                $panel[$g['user_id'] . '|' . $g['subject_id'] . '|' . $g['academic_year_id']] = $g + ['new' => ['w_formatif' => $f, 'w_asts' => $t, 'w_asas' => round(100 - $f - $t, 2), 'kktp' => (float) $g['kktp']]];
+            }
+        }
+        $covered = [];
+        foreach ($db->table('grading_configs')->get()->getResultArray() as $c) {
+            $k = $c['user_id'] . '|' . $c['subject_id'] . '|' . $c['academic_year_id'];
+            if ($c['class_group_id'] === null && (int) $c['is_active']) {
+                $covered[$k . '|' . $c['semester_id']] = true;
+            }
+            if ($c['w_formatif'] !== null) {
+                continue;
+            }
+            $new = isset($panel[$k]) && $c['class_group_id'] === null ? $panel[$k]['new']
+                : self::legacyWeights((int) $c['id'], $db) + ['kktp' => $panel[$k]['new']['kktp'] ?? self::DEFAULTS['kktp']];
+            $db->table('grading_configs')->where('id', $c['id'])->update($new);
+        }
+        foreach ($panel as $k => $g) {
+            $subject = $db->table('subjects')->select('name')->where('id', $g['subject_id'])->get()->getRowArray();
+            foreach ($subject ? $db->table('semesters')->select('id')->where('academic_year_id', $g['academic_year_id'])->get()->getResultArray() : [] as $sem) {
+                if (! isset($covered[$k . '|' . $sem['id']])) {
+                    $db->table('grading_configs')->insert($g['new'] + ['user_id' => $g['user_id'], 'academic_year_id' => $g['academic_year_id'], 'semester_id' => $sem['id'], 'class_group_id' => null,
+                        'subject_id' => $g['subject_id'], 'name' => mb_substr('Bobot ' . $subject['name'], 0, 100), 'is_active' => 1, 'rounding_rule' => '0', 'aggregation_method' => 'mean', 'created_at' => $now, 'updated_at' => $now]);
+                }
+            }
+        }
+    }
+
+    /**
+     * Kolom ASTS & ASAS: satu kolom, atau Murni/Remedial/Dipakai bila ada siswa remedial.
+     *
+     * @param array{asts: bool, asas: bool} $rem
+     * @return list<array{0: string, 1: string}> [kunci baris, label]
+     */
+    public static function sumatifCols(array $rem): array
+    {
+        $out = [];
+        foreach (['asts' => 'ASTS', 'asas' => 'ASAS'] as $k => $l) {
+            array_push($out, ...($rem[$k] ? [[$k . 'Murni', $l . ' Murni'], [$k . 'Rem', $l . ' Remedial'], [$k, $l . ' Dipakai']] : [[$k, 'Nilai ' . $l]]));
+        }
+
+        return $out;
     }
 
     public static function predikat(?float $v): string
@@ -78,13 +171,11 @@ final class GradeSheet
 
         $scores = [];
         if ($as) {
-            foreach ($db->table('assessment_scores')->select('assessment_id, student_id, score, is_missing')->whereIn('assessment_id', array_keys($as))->get()->getResultArray() as $s) {
-                $a = $as[(int) $s['assessment_id']];
-                if ((int) $s['is_missing'] && ($a['missing_policy'] ?? 'nol') === 'abaikan') {
-                    continue;
+            foreach ($db->table('assessment_scores')->select('assessment_id, student_id, score, is_missing, ' . Remedial::column(), false)->whereIn('assessment_id', array_keys($as))->get()->getResultArray() as $s) {
+                $v = Remedial::normalize($s, $as[(int) $s['assessment_id']], (float) $set['kktp']);
+                if ($v !== null) {
+                    $scores[(int) $s['student_id']][(int) $s['assessment_id']] = $v;
                 }
-                $v = (int) $s['is_missing'] ? 0.0 : min(100.0, (float) $s['score'] / max(0.01, (float) $a['max_score']) * 100);
-                $scores[(int) $s['student_id']][(int) $s['assessment_id']] = $v;
             }
         }
         $avg = static fn (array $v) => $v ? array_sum($v) / count($v) : null;
@@ -94,17 +185,17 @@ final class GradeSheet
             $sid  = (int) $st['id'];
             $mine = $scores[$sid] ?? [];
             $tp   = [];
-            $ats  = $aas = [];
+            $sum   = ['ATS' => [], 'AAS' => []];
             $byCol = [];
+            $tpRem = [];
             foreach ($mine as $aid => $v) {
                 $code = $as[$aid]['code'];
-                if ($code === 'ATS') {
-                    $ats[] = $v;
-                } elseif ($code === 'AAS') {
-                    $aas[] = $v;
+                if (isset($sum[$code])) {
+                    $sum[$code][] = $v;
                 } else {
                     foreach ($tpOf[$aid] ?? [] as $k) {
-                        $byCol[$k][] = $v;
+                        $byCol[$k][] = $v['used'];
+                        $tpRem[$k]   = ($tpRem[$k] ?? false) || $v['used'] !== $v['murni'];
                     }
                 }
             }
@@ -113,17 +204,28 @@ final class GradeSheet
             }
             $tpVals   = array_filter($tp, static fn ($v) => $v !== null);
             $formatif = $tpVals ? round(array_sum($tpVals) / count($tpVals)) : null;
-            $asts     = $ats ? round($avg($ats), 2) : null;
-            $asas     = $aas ? round($avg($aas), 2) : null;
+            // Sumatif: nilai murni, nilai remedial, dan nilai yang dipakai
+            $part = static function (array $list, string $k) use ($avg) {
+                $v = $avg(array_filter(array_column($list, $k), static fn ($x) => $x !== null));
+
+                return $v === null ? null : round($v, 2);
+            };
+            $asts = $part($sum['ATS'], 'used');
+            $asas = $part($sum['AAS'], 'used');
             $parts    = array_filter([[$formatif, $set['w_formatif']], [$asts, $set['w_asts']], [$asas, $set['w_asas']]], static fn ($p) => $p[0] !== null && $p[1] > 0);
             $wsum     = array_sum(array_column($parts, 1));
             $na       = $parts && $wsum > 0 ? round(array_sum(array_map(static fn ($p) => $p[0] * $p[1], $parts)) / $wsum) : null;
-            $rows[]   = ['student' => $st, 'tp' => $tp, 'formatif' => $formatif, 'asts' => $asts, 'asas' => $asas, 'na' => $na,
+            $rows[]   = ['student' => $st, 'tp' => $tp, 'tpRem' => array_filter($tpRem), 'formatif' => $formatif, 'asts' => $asts, 'asas' => $asas, 'na' => $na, 'kktp' => (float) $set['kktp'],
+                'astsMurni' => $part($sum['ATS'], 'murni'), 'astsRem' => $part($sum['ATS'], 'remedial'), 'asasMurni' => $part($sum['AAS'], 'murni'), 'asasRem' => $part($sum['AAS'], 'remedial'),
                 'predikat' => self::predikat($na), 'status' => $na === null ? '' : ($na >= $set['kktp'] ? 'Tuntas' : 'Perlu Bimbingan')];
         }
         self::rank($rows, 'rank');
+        $any = static fn (string $k) => (bool) array_filter(array_column($rows, $k), static fn ($v) => $v !== null && $v !== []);
 
-        return ['tps' => $tps, 'rows' => $rows, 'summary' => self::summary($rows, $tps), 'set' => $set];
+        return ['tps' => $tps, 'rows' => $rows, 'summary' => self::summary($rows, $tps), 'set' => $set,
+            'rem' => ['tp' => $any('tpRem'), 'asts' => $any('astsRem'), 'asas' => $any('asasRem')],
+            // Komponen berbobot yang belum punya nilai sama sekali → nilai akhir masih sementara
+            'pending' => array_keys(array_filter(['Formatif' => $set['w_formatif'] > 0 && ! $any('formatif'), 'ASTS' => $set['w_asts'] > 0 && ! $any('asts'), 'ASAS' => $set['w_asas'] > 0 && ! $any('asas')]))];
     }
 
     /** Peringkat berdasarkan nilai akhir (nilai sama → peringkat sama). */
@@ -138,7 +240,7 @@ final class GradeSheet
 
     private static function summary(array $rows, array $tps): array
     {
-        $cols = array_merge(array_map(static fn ($t) => 'tp:' . $t['key'], $tps), ['formatif', 'asts', 'asas', 'na']);
+        $cols = array_merge(array_map(static fn ($t) => 'tp:' . $t['key'], $tps), ['formatif', 'astsMurni', 'astsRem', 'asts', 'asasMurni', 'asasRem', 'asas', 'na']);
         $out  = [];
         foreach ($cols as $c) {
             $v = array_values(array_filter(array_map(static fn ($r) => str_starts_with($c, 'tp:') ? ($r['tp'][substr($c, 3)] ?? null) : $r[$c], $rows), static fn ($x) => $x !== null));
@@ -154,13 +256,20 @@ final class GradeSheet
      * Daftar nilai satu jenjang (semua kelas yang diajar pada tingkat itu): gabungan + peringkat paralel + rekap per kelas.
      *
      * @param array<int, string> $classes id => nama kelas (sudah disaring ke tingkat yang sama)
+     * Bobot & KKTP diambil per kelas, karena guru dapat mengatur bobot khusus kelas.
      */
-    public static function gradeSheet(int $yearId, int $semId, array $classes, int $subjectId, int $userId, array $set): array
+    public static function gradeSheet(int $yearId, int $semId, array $classes, int $subjectId, int $userId): array
     {
+        $sets = [];
+        foreach ($classes as $cid => $name) {
+            $sets[$cid] = self::settings($userId, $subjectId, $yearId, $semId, (int) $cid);
+        }
+        $set    = reset($sets) ?: self::DEFAULTS;
+        $mixed  = count(array_unique(array_map('serialize', $sets))) > 1;
         $sheets = [];
         $tpMap  = [];
         foreach ($classes as $cid => $name) {
-            $sheets[$cid] = self::classSheet($yearId, $semId, (int) $cid, $subjectId, $userId, $set) + ['name' => $name];
+            $sheets[$cid] = self::classSheet($yearId, $semId, (int) $cid, $subjectId, $userId, $sets[$cid]) + ['name' => $name];
             foreach ($sheets[$cid]['tps'] as $t) {
                 $tpMap[$t['key']] ??= $t;
             }
@@ -186,7 +295,7 @@ final class GradeSheet
             foreach ($tps as $t) {
                 $v = array_values(array_filter(array_map(static fn ($r) => $r['tp'][$t['key']] ?? null, $rows), static fn ($x) => $x !== null));
                 $tpAvg[$t['key']] = $v ? array_sum($v) / count($v) : null;
-                $tpPct[$t['key']] = $v ? count(array_filter($v, static fn ($x) => $x >= $set['kktp'])) / count($v) : null;
+                $tpPct[$t['key']] = $v ? count(array_filter($v, static fn ($x) => $x >= $sh['set']['kktp'])) / count($v) : null;
             }
             $recap[$cid] = [
                 'name' => $sh['name'], 'n' => count($rows),
@@ -216,6 +325,11 @@ final class GradeSheet
             $total['tpAvg'][$t['key']] = $avgOf(array_map(static fn ($r) => $r['tpAvg'][$t['key']] ?? null, $recap));
         }
 
-        return ['tps' => $tps, 'sheets' => $sheets, 'rows' => $all, 'recap' => $recap, 'total' => $total, 'set' => $set];
+        $rem = static fn (string $k) => (bool) array_filter($sheets, static fn ($sh) => $sh['rem'][$k]);
+        // Belum ada di satu kelas pun → sementara untuk seluruh jenjang
+        $pending = $sheets ? array_values(array_intersect(...array_values(array_map(static fn ($sh) => $sh['pending'], $sheets)), ...[['Formatif', 'ASTS', 'ASAS']])) : [];
+
+        return ['tps' => $tps, 'sheets' => $sheets, 'rows' => $all, 'recap' => $recap, 'total' => $total, 'set' => $set, 'sets' => $sets, 'mixed' => $mixed,
+            'rem' => ['tp' => $rem('tp'), 'asts' => $rem('asts'), 'asas' => $rem('asas')], 'pending' => $pending];
     }
 }

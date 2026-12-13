@@ -11,6 +11,16 @@ class Changelog
     /** @var list<array{version: string, date: string, notes: list<string>}> */
     public static array $releases = [
         [
+            'version' => '0.11.0',
+            'date'    => '2026-12-13',
+            'notes'   => [
+                'Bobot Nilai menjadi satu tabel: Rata-rata Formatif, ASTS, ASAS (total wajib 100%), dan KKTP. Diatur tiap guru per mapel, untuk semua kelas atau khusus satu kelas, dan dipakai di semua rekap serta ekspor.',
+                'Bobot lama diubah otomatis: Tugas Harian + UH menjadi Formatif, ATS menjadi ASTS, AAS menjadi ASAS.',
+                'Nilai remedial untuk UH, ASTS, dan ASAS pada Input Nilai dan impor. Nilai murni tetap tersimpan; siswa di bawah KKTP memakai nilai remedial paling tinggi sebesar KKTP.',
+                'Rekap Nilai dirapikan: kolom dikelompokkan menjadi Formatif, Sumatif, dan Hasil akhir; kolom Murni, Remedial, Dipakai muncul bila ada remedial; nilai akhir yang belum lengkap diberi keterangan sementara.',
+            ],
+        ],
+        [
             'version' => '0.10.1',
             'date'    => '2026-12-10',
             'notes'   => [

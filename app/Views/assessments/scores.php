@@ -37,13 +37,14 @@
         <p id="score-count" class="text-sm font-semibold" aria-live="polite"><?= count($scores) ?> dari <?= count($students) ?> siswa sudah dinilai</p>
         <p class="text-xs text-muted">Kosongkan untuk “Belum diinput” (bukan nol). Centang <strong>Tidak kumpul</strong> bila siswa tidak mengumpulkan/tidak ikut — <?= esc(strtolower(\App\Controllers\Assessments::MISSING_POLICIES[$a['missing_policy'] ?? 'nol'] ?? '')) ?>. <span class="kbd">Enter</span>/<span class="kbd">↓</span> baris berikutnya, <span class="kbd">↑</span> sebelumnya.</p>
     </div>
+    <?php if ($remKktp !== null): ?><p class="border-b border-line px-5 py-3 text-xs text-muted">Kolom <strong>Remedial</strong> diisi untuk siswa di bawah KKTP (<?= fmt_num($remKktp) ?>). Nilai murni tetap tersimpan; nilai yang dipakai di rekap paling tinggi sebesar KKTP. KKTP diatur di <a href="<?= site_url('grading') ?>">Bobot Nilai</a>.</p><?php endif ?>
     <div class="table-wrap">
         <?php if (array_filter($students, static fn ($s) => ! empty($s['is_pdbk']))): ?><?= view('partials/pdbk_legend', ['note' => 'Siswa bertanda PDBK dapat dinilai dengan penyesuaian (KKTP/tugas). Tanda tidak ikut tercetak.']) ?><?php endif ?>
-        <table class="table" id="score-grid" data-max="<?= esc((string) (float) $a['max_score'], 'attr') ?>" <?= $bands ? 'data-kktp="' . esc(json_encode($bands), 'attr') . '"' : '' ?>>
+        <table class="table" id="score-grid" <?= $remKktp !== null ? 'data-rem-kktp="' . esc((string) $remKktp, 'attr') . '"' : '' ?> data-max="<?= esc((string) (float) $a['max_score'], 'attr') ?>" <?= $bands ? 'data-kktp="' . esc(json_encode($bands), 'attr') . '"' : '' ?>>
             <caption>Nilai <?= esc($a['title']) ?></caption>
             <thead><tr>
                 <th scope="col" class="num">No</th><th scope="col">NIS</th><th scope="col">Nama siswa</th>
-                <th scope="col" class="num">Nilai (0–<?= fmt_num($a['max_score']) ?>)</th><th scope="col" class="text-center">Tidak kumpul</th><?php if ($bands): ?><th scope="col">Ketercapaian (KKTP)</th><?php endif ?><th scope="col">Catatan</th>
+                <th scope="col" class="num">Nilai (0–<?= fmt_num($a['max_score']) ?>)</th><th scope="col" class="text-center">Tidak kumpul</th><?php if ($remKktp !== null): ?><th scope="col" class="num">Remedial</th><?php endif ?><?php if ($bands): ?><th scope="col">Ketercapaian (KKTP)</th><?php endif ?><th scope="col">Catatan</th>
             </tr></thead>
             <tbody>
             <?php foreach ($students as $i => $st):
@@ -65,6 +66,13 @@
                         <label class="sc-miss" title="Tidak mengumpulkan / tidak ikut"><input type="checkbox" class="bulk-check" name="missing[<?= $sid ?>]" value="1" data-sc-miss="sc-<?= $sid ?>" <?= $isMiss ? 'checked' : '' ?> <?= $locked ? 'disabled' : '' ?>>
                             <span class="sr-only">Tidak kumpul: <?= esc($st['full_name']) ?></span></label>
                     </td>
+                    <?php if ($remKktp !== null): $rem = old('remedial.' . $sid, null, false) ?? (isset($scores[$sid]['remedial']) ? fmt_num($scores[$sid]['remedial']) : ''); $rErr = $errors['remedial.' . $sid] ?? null; ?>
+                        <td class="num">
+                            <label class="sr-only" for="rm-<?= $sid ?>">Nilai remedial <?= esc($st['full_name']) ?></label>
+                            <input class="input rem-input ml-auto" id="rm-<?= $sid ?>" name="remedial[<?= $sid ?>]" value="<?= esc((string) $rem, 'attr') ?>" inputmode="decimal" autocomplete="off" aria-describedby="rmsg-<?= $sid ?>" <?= $rErr ? 'aria-invalid="true"' : '' ?> <?= $locked ? 'readonly' : '' ?>>
+                            <span class="mt-1 block text-xs <?= $rErr ? 'error-text' : 'text-muted' ?>" id="rmsg-<?= $sid ?>" <?= $rErr ? '' : 'data-rem-used' ?>><?= esc((string) $rErr) ?></span>
+                        </td>
+                    <?php endif ?>
                     <?php if ($bands): $lv = (! $isMiss && $val !== '' && is_numeric(str_replace(',', '.', (string) $val))) ? \App\Libraries\Kktp::level((float) str_replace(',', '.', (string) $val) / max(0.01, (float) $a['max_score']) * 100, $kktp['kktp_intervals']) : null; ?>
                         <td data-kktp-cell="sc-<?= $sid ?>"><?= $lv ? badge($lv['label'], $lv['tone']) : '<span class="text-xs text-muted">—</span>' ?></td>
                     <?php endif ?>
@@ -78,7 +86,7 @@
         </table>
     </div>
     <?php if (! $locked): ?>
-        <div class="sticky bottom-0 flex flex-wrap gap-2 border-t border-line glass px-5 py-4 no-print">
+        <div class="sticky bottom-0 z-20 flex flex-wrap gap-2 border-t border-line glass px-5 py-4 no-print">
             <button class="btn btn-primary"><?= icon('check', 'size-4') ?> Simpan nilai</button>
             <a class="btn btn-ghost" href="<?= site_url('recap?' . http_build_query(['class_group_id' => $a['class_group_id'], 'subject_id' => $a['subject_id']])) ?>">Lihat rekap</a>
         </div>

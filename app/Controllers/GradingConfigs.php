@@ -4,18 +4,27 @@ namespace App\Controllers;
 
 use App\Libraries\Audit;
 use App\Libraries\Auth;
-use App\Libraries\GradeCalculator;
+use App\Libraries\GradeSheet;
 use App\Libraries\Lookup;
 use App\Libraries\Period;
 use App\Models\AssessmentModel;
-use App\Models\GradingConfigItemModel;
 use App\Models\GradingConfigModel;
 use App\Models\ScoreModel;
 use CodeIgniter\Exceptions\PageNotFoundException;
 
-/** Pengaturan bobot penilaian per cakupan (tahun, semester, mapel, kelas/semua kelas). */
+/**
+ * Bobot Nilai: satu-satunya tempat mengatur bobot Formatif/ASTS/ASAS dan KKTP, per guru, mapel,
+ * semester, untuk semua kelas atau khusus satu kelas. Dipakai semua rekap & ekspor.
+ */
 class GradingConfigs extends BaseController
 {
+    /** Kolom bobot → [label, keterangan]. */
+    public const PARTS = [
+        'w_formatif' => ['Rata-rata Formatif', 'Rata-rata nilai per TP dari Tugas Harian dan UH'],
+        'w_asts'     => ['ASTS (Sumatif Tengah Semester)', 'Asesmen jenis ATS; nilai dipakai = murni atau remedial'],
+        'w_asas'     => ['ASAS (Sumatif Akhir Semester)', 'Asesmen jenis AAS; nilai dipakai = murni atau remedial'],
+    ];
+
     public function index()
     {
         if ($r = $this->requirePeriod()) {
@@ -28,23 +37,19 @@ class GradingConfigs extends BaseController
             ->where('grading_configs.user_id', Auth::id())
             ->where('grading_configs.academic_year_id', Period::yearId())
             ->where('grading_configs.semester_id', Period::semesterId())
-            ->orderBy('s.name', 'ASC')->findAll();
-
-        $types = Lookup::gradedTypeRows();
+            ->orderBy('s.name', 'ASC')->orderBy('cg.name', 'ASC')->findAll();
+        $covered = [];
         foreach ($rows as &$r) {
-            $items = array_column((new GradingConfigItemModel())->where('grading_config_id', $r['id'])->findAll(), null, 'assessment_type_id');
-            $w     = [];
-            foreach ($types as $t) {
-                if (isset($items[$t['id']]) && (int) $items[$t['id']]['is_enabled']) {
-                    $w[$t['code']] = (float) $items[$t['id']]['weight_percent'];
-                }
+            $r['set']   = GradeSheet::ofConfig($r);
+            $r['total'] = GradeSheet::totalWeight($r['set']);
+            if ((int) $r['is_active'] && ! $r['class_group_id']) {
+                $covered[(int) $r['subject_id']] = true;
             }
-            $r['weights'] = $w;
-            $r['check']   = GradeCalculator::validateWeights($w);
         }
         unset($r);
 
-        return $this->render('grading/index', ['title' => 'Pengaturan Bobot Nilai', 'rows' => $rows]);
+        return $this->render('grading/index', ['title' => 'Bobot Nilai', 'rows' => $rows,
+            'uncovered' => array_diff_key(Lookup::teachingSubjects(), $covered)]);
     }
 
     public function new()
@@ -71,33 +76,19 @@ class GradingConfigs extends BaseController
         return $row;
     }
 
-    private function itemsOf(?array $row): array
+    private function form(?array $row)
     {
-        if (! $row) {
-            return [];
-        }
-
-        return array_column((new GradingConfigItemModel())->where('grading_config_id', $row['id'])->findAll(), null, 'assessment_type_id');
-    }
-
-    private function form(?array $row, bool $needConfirm = false)
-    {
-        $types    = Lookup::gradedTypeRows();
-        $items    = $this->itemsOf($row);
-        $defaults = ['TGS' => 20, 'UH' => 30, 'ATS' => 20, 'AAS' => 30];
-        foreach ($types as &$t) {
-            $t['weight']  = old('weight.' . $t['id'], isset($items[$t['id']]) ? fmt_num($items[$t['id']]['weight_percent']) : ($defaults[$t['code']] ?? 0), false);
-            $t['enabled'] = old('enabled', null, false) !== null ? isset(old('enabled', null, false)[$t['id']]) : (isset($items[$t['id']]) ? (int) $items[$t['id']]['is_enabled'] === 1 : true);
-        }
-        unset($t);
+        $subjects = Lookup::teachingSubjects();
+        $sid      = (int) $this->request->getGet('subject_id');
 
         return $this->render('grading/form', [
-            'title'       => $row ? 'Ubah Pengaturan Bobot' : 'Tambah Pengaturan Bobot',
+            'title'       => $row ? 'Ubah Bobot Nilai' : 'Tambah Bobot Nilai',
             'row'         => $row,
-            'types'       => $types,
-            'subjects'    => Lookup::teachingSubjects(),
+            'set'         => $row ? GradeSheet::ofConfig($row) : GradeSheet::DEFAULTS,
+            'subjects'    => $subjects,
+            'subjectId'   => (int) ($row['subject_id'] ?? (isset($subjects[$sid]) ? $sid : array_key_first($subjects))),
             'classes'     => Lookup::teachingClasses(isset($row['class_group_id']) ? (int) $row['class_group_id'] : null),
-            'needConfirm' => $needConfirm || session('needConfirm'),
+            'needConfirm' => (bool) session('needConfirm'),
             'hasScores'   => $row ? $this->scoresInScope($row) > 0 : false,
         ]);
     }
@@ -114,54 +105,44 @@ class GradingConfigs extends BaseController
 
     private function save(?array $old)
     {
+        $subjects = array_keys(Lookup::teachingSubjects());
+        if ($old) {
+            $subjects[] = (int) $old['subject_id'];
+        }
         $rules = [
-            'name'               => ['label' => 'Nama', 'rules' => 'required|max_length[100]'],
-            'subject_id'         => ['label' => 'Mata pelajaran', 'rules' => 'required|is_natural_no_zero'],
+            'name'           => ['label' => 'Nama', 'rules' => 'required|max_length[100]'],
+            'subject_id'     => ['label' => 'Mata pelajaran', 'rules' => 'required|in_list[' . implode(',', $subjects ?: [0]) . ']', 'errors' => ['in_list' => 'Pilih mapel yang Anda ajarkan.']],
             // "Semua kelas" (kosong) atau kelas yang diajar
-            'class_group_id'     => ['label' => 'Kelas', 'rules' => 'permit_empty|in_list[' . implode(',', array_keys(Lookup::teachingClasses(isset($old['class_group_id']) ? (int) $old['class_group_id'] : null)) ?: [0]) . ']',
+            'class_group_id' => ['label' => 'Kelas', 'rules' => 'permit_empty|in_list[' . implode(',', array_keys(Lookup::teachingClasses(isset($old['class_group_id']) ? (int) $old['class_group_id'] : null)) ?: [0]) . ']',
                 'errors' => ['in_list' => 'Pilih kelas yang Anda ajar.']],
-            'aggregation_method' => ['label' => 'Metode UH', 'rules' => 'required|in_list[' . implode(',', array_keys(GradeCalculator::METHODS)) . ']'],
-            'rounding_rule'      => ['label' => 'Pembulatan', 'rules' => 'required|in_list[' . implode(',', array_keys(GradeCalculator::ROUNDING)) . ']'],
         ];
         if (! $this->validate($rules)) {
             return $this->back('Periksa kembali isian yang ditandai.', $this->validator->getErrors());
         }
 
-        $types   = Lookup::gradedTypeRows();
-        $weights = (array) $this->request->getPost('weight');
-        $enabled = (array) ($this->request->getPost('enabled') ?? []);
-        $items   = [];
-        $active  = [];
-        foreach ($types as $t) {
-            $raw = str_replace(',', '.', trim((string) ($weights[$t['id']] ?? '0')));
-            if ($raw === '') {
-                $raw = '0';
-            }
+        $set = [];
+        foreach (array_map(static fn ($p) => 'Bobot ' . $p[0], self::PARTS) + ['kktp' => 'KKTP'] as $k => $label) {
+            $raw = str_replace(',', '.', trim((string) $this->request->getPost($k)));
+            $raw = $raw === '' && $k !== 'kktp' ? '0' : $raw;
             if (! is_numeric($raw) || (float) $raw < 0 || (float) $raw > 100) {
-                return $this->back('Bobot ' . $t['code'] . ' harus angka 0–100.');
+                return $this->back($label . ' harus angka 0–100.', [$k => 'Isi angka 0–100.']);
             }
-            $on = isset($enabled[$t['id']]) ? 1 : 0;
-            $items[$t['id']] = ['weight_percent' => round((float) $raw, 2), 'is_enabled' => $on];
-            if ($on) {
-                $active[$t['code']] = round((float) $raw, 2);
-            }
+            $set[$k] = round((float) $raw, 2);
         }
-        if ($active === []) {
-            return $this->back('Aktifkan minimal satu kategori penilaian.');
+        $total = GradeSheet::totalWeight($set);
+        if (abs($total - 100) > 0.01) {
+            return $this->back('Total bobot = ' . fmt_num($total) . '%. Total harus tepat 100%.');
         }
-        $check = GradeCalculator::validateWeights($active);
 
         $data = [
-            'academic_year_id'   => $old['academic_year_id'] ?? Period::yearId(),
-            'semester_id'        => $old['semester_id'] ?? Period::semesterId(),
-            'subject_id'         => (int) $this->request->getPost('subject_id'),
-            'class_group_id'     => ((int) $this->request->getPost('class_group_id')) ?: null,
-            'name'               => trim((string) $this->request->getPost('name')),
-            'aggregation_method' => $this->request->getPost('aggregation_method'),
-            'rounding_rule'      => $this->request->getPost('rounding_rule'),
-            'is_active'          => $this->request->getPost('is_active') ? 1 : 0,
-            'user_id'            => $old['user_id'] ?? Auth::id(),
-        ];
+            'academic_year_id' => $old['academic_year_id'] ?? Period::yearId(),
+            'semester_id'      => $old['semester_id'] ?? Period::semesterId(),
+            'subject_id'       => (int) $this->request->getPost('subject_id'),
+            'class_group_id'   => ((int) $this->request->getPost('class_group_id')) ?: null,
+            'name'             => trim((string) $this->request->getPost('name')),
+            'is_active'        => $this->request->getPost('is_active') ? 1 : 0,
+            'user_id'          => $old['user_id'] ?? Auth::id(),
+        ] + $set;
         if (! $data['semester_id']) {
             return $this->back('Belum ada semester aktif.');
         }
@@ -179,52 +160,23 @@ class GradingConfigs extends BaseController
             }
         }
 
-        // Perubahan bobot setelah nilai masuk wajib dikonfirmasi.
-        $oldItems = $this->itemsOf($old);
-        $changed  = false;
-        if ($old) {
-            foreach ($items as $tid => $it) {
-                $o = $oldItems[$tid] ?? null;
-                if (! $o || (float) $o['weight_percent'] !== (float) $it['weight_percent'] || (int) $o['is_enabled'] !== $it['is_enabled']) {
-                    $changed = true;
-                }
-            }
-            $changed = $changed || $old['aggregation_method'] !== $data['aggregation_method'];
-        }
+        // Perubahan bobot/KKTP setelah nilai masuk wajib dikonfirmasi.
+        $changed        = ! $old || GradeSheet::ofConfig($old) != $set;
         $scopeHasScores = $this->scoresInScope($data) > 0;
-        if (($changed || ! $old) && $scopeHasScores && ! $this->request->getPost('confirm_change')) {
+        if ($changed && $scopeHasScores && ! $this->request->getPost('confirm_change')) {
             return redirect()->back()->withInput()->with('needConfirm', true)
-                ->with('warning', 'Sudah ada nilai pada cakupan ini. Perubahan bobot akan mengubah hasil rekap. Centang konfirmasi lalu simpan lagi.');
+                ->with('warning', 'Sudah ada nilai pada cakupan ini. Perubahan bobot atau KKTP akan mengubah hasil rekap. Centang konfirmasi lalu simpan lagi.');
         }
 
-        $db = db_connect();
-        $db->transException(true)->transStart();
         if ($old) {
             (new GradingConfigModel())->update($old['id'], $data);
             $id = (int) $old['id'];
         } else {
-            $id = (int) (new GradingConfigModel())->insert($data);
+            $id = (int) (new GradingConfigModel())->insert($data + ['aggregation_method' => 'mean', 'rounding_rule' => '0']);
         }
-        foreach ($items as $tid => $it) {
-            if (isset($oldItems[$tid])) {
-                (new GradingConfigItemModel())->update($oldItems[$tid]['id'], $it);
-            } else {
-                (new GradingConfigItemModel())->insert($it + ['grading_config_id' => $id, 'assessment_type_id' => $tid]);
-            }
-        }
-        $db->transComplete();
+        Audit::log($old ? 'weights_update' : 'weights_create', 'grading_config', $id, $old, $data + ['confirmed_with_scores' => $scopeHasScores]);
 
-        Audit::log($old ? 'weights_update' : 'weights_create', 'grading_config', $id,
-            $old ? ['config' => $old, 'items' => array_values($oldItems)] : null,
-            ['config' => $data, 'items' => $items, 'confirmed_with_scores' => $scopeHasScores]);
-
-        $msg = 'Pengaturan bobot tersimpan.';
-        $redirect = redirect()->to(site_url('grading'))->with('success', $msg);
-        if (! $check['valid']) {
-            $redirect->with('warning', 'Total bobot kategori aktif = ' . fmt_num($check['sum']) . '%. Rekap final hanya dapat dihitung bila totalnya tepat 100%.');
-        }
-
-        return $redirect;
+        return redirect()->to(site_url('grading'))->with('success', 'Bobot nilai tersimpan dan langsung dipakai di Rekap Nilai.');
     }
 
     public function delete(int $id)

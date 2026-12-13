@@ -4,30 +4,35 @@ namespace App\Libraries;
 
 /**
  * Impor nilai satu asesmen dari template CSV/Excel:
- * kolom nis / nisn / nama, nilai, tidak_kumpul, catatan. Siswa dicocokkan lewat NIS → NISN → nama (dalam kelas asesmen).
+ * kolom nis / nisn / nama, nilai, remedial (UH/ATS/AAS), tidak_kumpul, catatan. Siswa dicocokkan lewat NIS → NISN → nama (dalam kelas asesmen).
  * Pratinjau tidak menyimpan apa pun; baris berisi nilai kosong dilewati (nilai lama tidak dihapus).
  */
 final class ScoreImport
 {
-    public const COLUMNS = ['nis', 'nisn', 'name', 'nilai', 'tidak_kumpul', 'notes'];
+    public const COLUMNS = ['nis', 'nisn', 'name', 'nilai', 'remedial', 'tidak_kumpul', 'notes'];
+
+    private static function withRemedial(array $a): bool
+    {
+        return in_array($a['type_code'] ?? '', Remedial::TYPES, true) && Remedial::ready();
+    }
 
     /** Template CSV berisi daftar siswa kelas (nilai yang sudah ada ikut terisi). */
     public static function template(array $a, array $students, array $scores): string
     {
         $q   = static fn ($v) => '"' . str_replace('"', '""', (string) $v) . '"';
-        $out = "\xEF\xBB\xBF" . implode(';', ['no', 'nis', 'nisn', 'nama', 'nilai', 'tidak_kumpul', 'catatan']) . "\n";
+        $out = "\xEF\xBB\xBF" . implode(';', array_merge(['no', 'nis', 'nisn', 'nama', 'nilai'], self::withRemedial($a) ? ['remedial'] : [], ['tidak_kumpul', 'catatan'])) . "\n";
         foreach (array_values($students) as $i => $s) {
             $cur  = $scores[$s['id']] ?? null;
             $miss = $cur && (int) ($cur['is_missing'] ?? 0);
-            $out .= implode(';', array_map($q, [$i + 1, $s['nis'] ?? '', $s['nisn'] ?? '', $s['full_name'],
-                $cur && ! $miss ? fmt_num($cur['score']) : '', $miss ? 'ya' : '', $cur['notes'] ?? ''])) . "\n";
+            $out .= implode(';', array_map($q, array_merge([$i + 1, $s['nis'] ?? '', $s['nisn'] ?? '', $s['full_name'], $cur && ! $miss ? fmt_num($cur['score']) : ''],
+                self::withRemedial($a) ? [fmt_num($cur['remedial'] ?? null)] : [], [$miss ? 'ya' : '', $cur['notes'] ?? '']))) . "\n";
         }
 
         return $out;
     }
 
     /**
-     * @return array{rows: list<array>, counts: array<string,int>, apply: array<int, array{0: float|string, 1: ?string}>}|string
+     * @return array{rows: list<array>, counts: array<string,int>, apply: array<int, array{0: float|string, 1: ?string, 2: ?float}>}|string
      */
     public static function preview(array $a, string $content, array $students, array $scores)
     {
@@ -88,13 +93,38 @@ final class ScoreImport
                 continue;
             }
             $cur        = $scores[$sid] ?? null;
-            $row['old'] = $cur ? ((int) ($cur['is_missing'] ?? 0) ? 'Tidak kumpul' : fmt_num($cur['score'])) : null;
+            $was        = isset($cur['remedial']) ? (float) $cur['remedial'] : null;
+            $show       = static fn (string $v, ?float $r) => $v . ($r !== null ? ' · remedial ' . fmt_num($r) : '');
+            $row['old'] = $cur ? $show((int) ($cur['is_missing'] ?? 0) ? 'Tidak kumpul' : fmt_num($cur['score']), $was) : null;
+            // Remedial kosong di file = remedial yang sudah tersimpan dipertahankan
+            $remRaw     = self::withRemedial($a) ? str_replace(',', '.', trim((string) ($d['remedial'] ?? ''))) : '';
+            if ($remRaw !== '' && (! is_numeric($remRaw) || (float) $remRaw < 0 || (float) $remRaw > $max)) {
+                $row['status'] = 'galat';
+                $row['new']    = 'remedial ' . $remRaw;
+                $row['msg']    = 'Remedial harus angka 0–' . fmt_num($max);
+                $counts['galat']++;
+                $rows[] = $row;
+
+                continue;
+            }
+            $rem = $remRaw === '' ? null : round((float) $remRaw, 2);
             $missing    = in_array($norm($d['tidak_kumpul'] ?? ''), ['ya', 'y', '1', 'x', 'v', 'tidak kumpul', 'tk', 'true'], true);
             $raw        = str_replace(',', '.', trim((string) ($d['nilai'] ?? '')));
             $note       = trim((string) ($d['notes'] ?? '')) ?: null;
             if ($missing) {
                 $val        = 'missing';
                 $row['new'] = 'Tidak kumpul';
+            } elseif ($raw === '' && $rem !== null && $cur) { // hanya remedial yang diisi: nilai murni tersimpan dipakai
+                $val        = (int) ($cur['is_missing'] ?? 0) ? 'missing' : (float) $cur['score'];
+                $row['new'] = $val === 'missing' ? 'Tidak kumpul' : fmt_num($val);
+            } elseif ($raw === '' && $rem !== null) {
+                $row['status'] = 'galat';
+                $row['new']    = 'remedial ' . fmt_num($rem);
+                $row['msg']    = 'Nilai murni belum ada';
+                $counts['galat']++;
+                $rows[] = $row;
+
+                continue;
             } elseif ($raw === '') {
                 $row['status'] = 'lewat';
                 $row['msg']    = 'Nilai kosong — dilewati';
@@ -114,15 +144,16 @@ final class ScoreImport
                 $val        = round((float) $raw, 2);
                 $row['new'] = fmt_num($val);
             }
+            $row['new'] = $show((string) $row['new'], $rem ?? $was);
             $note ??= $cur['notes'] ?? null;
             $same = $cur && ($val === 'missing' ? (int) ($cur['is_missing'] ?? 0) === 1 : ! (int) ($cur['is_missing'] ?? 0) && (float) $cur['score'] === $val)
-                && ($cur['notes'] ?? null) === $note;
+                && ($cur['notes'] ?? null) === $note && ($rem === null || $rem === $was);
             $row['status'] = $same ? 'sama' : ($cur ? 'ubah' : 'baru');
             $row['msg']    = $same ? 'Sudah sesuai' : ($cur ? 'Nilai diperbarui' : 'Nilai baru');
             $counts[$row['status']]++;
             $seen[$sid] = true;
             if (! $same) {
-                $apply[$sid] = [$val, $note];
+                $apply[$sid] = [$val, $note, $rem];
             }
             $rows[] = $row;
         }

@@ -418,22 +418,33 @@ var ws = $$('[data-weight]');
 function recalc() {
 var s = 0;
 ws.forEach(function (w) {
-var en = d.getElementById('en-' + w.getAttribute('data-weight'));
-if (en && en.checked) { var v = parseFloat((w.value || '0').replace(',', '.')); if (!isNaN(v)) s += v; }
-w.disabled = en && !en.checked;
+var v = parseFloat((w.value || '0').replace(',', '.')); if (!isNaN(v)) s += v;
 });
 s = Math.round(s * 100) / 100;
 var ok = Math.abs(s - 100) < 0.001;
 wsum.textContent = String(s).replace('.', ',') + '%';
 var st = $('#weight-status');
-st.textContent = ok ? 'Total tepat 100% — rekap final dapat dihitung.' : 'Total harus tepat 100% agar rekap final dapat dihitung.';
+st.textContent = ok ? 'Total tepat 100%' : (s < 100 ? 'Kurang ' : 'Lebih ') + String(Math.round(Math.abs(100 - s) * 100) / 100).replace('.', ',') + '% dari 100%';
 st.className = 'badge ' + (ok ? 'badge-success' : 'badge-warning');
 }
 ws.forEach(function (w) { w.addEventListener('input', recalc); });
-$$('[data-weight-enabled]').forEach(function (c) { c.addEventListener('change', recalc); });
 recalc();
-var gform = wsum.closest('form');
-if (gform) gform.addEventListener('submit', function () { ws.forEach(function (w) { w.disabled = false; }); });
+}
+var remGrid = $('[data-rem-kktp]');
+if (remGrid) {
+var rMax = parseFloat(remGrid.getAttribute('data-max')), rK = parseFloat(remGrid.getAttribute('data-rem-kktp')) / 100 * rMax;
+var num = function (v) { v = parseFloat(String(v).replace(',', '.')); return isNaN(v) ? null : v; };
+var remSync = function (tr) {
+var r = $('.rem-input', tr), out = $('[data-rem-used]', tr); if (!r || !out) return;
+var miss = $('[data-sc-miss]', tr), m = miss && miss.checked ? 0 : num($('.score-input', tr).value), x = num(r.value);
+if (x === null) { out.textContent = ''; return; }
+if (m === null) { out.textContent = 'Isi nilai dulu'; return; }
+var u = m >= rK ? m : Math.max(m, Math.min(x, rK));
+out.textContent = 'Dipakai ' + String(Math.round(u * 100) / 100).replace('.', ',') + (u === m ? ' (murni)' : '');
+};
+remGrid.addEventListener('input', function (e) { var tr = e.target.closest('tr'); if (tr) remSync(tr); });
+remGrid.addEventListener('change', function (e) { var tr = e.target.closest('tr'); if (tr) remSync(tr); });
+$$('tbody tr', remGrid).forEach(remSync);
 }
 var att = $('#attendance');
 if (att) {

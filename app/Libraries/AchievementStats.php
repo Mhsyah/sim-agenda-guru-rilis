@@ -21,7 +21,7 @@ final class AchievementStats
     public static function pairs(array $scope): array
     {
         $db = db_connect();
-        $q  = $db->table('assessments a')->select('a.id, a.class_group_id, a.subject_id, a.assessment_date, a.semester_id, a.max_score, a.missing_policy, lo.kktp_intervals')
+        $q  = $db->table('assessments a')->select('a.id, a.user_id, a.class_group_id, a.subject_id, a.assessment_date, a.semester_id, a.max_score, a.missing_policy, t.code, lo.kktp_intervals')
             ->join('learning_objectives lo', 'lo.id = a.learning_objective_id', 'left')
             ->join('assessment_types t', 't.id = a.assessment_type_id')->where('t.code !=', 'DIAG') // diagnostik tidak dihitung
             ->where('a.academic_year_id', $scope['year'])->where('a.deleted_at', null);
@@ -45,15 +45,17 @@ final class AchievementStats
         foreach ($db->table('assessment_objectives')->select('assessment_id, learning_objective_id')->whereIn('assessment_id', array_keys($as))->get()->getResultArray() as $r) {
             $tps[(int) $r['assessment_id']][] = (int) $r['learning_objective_id'];
         }
-        $out = [];
-        foreach ($db->table('assessment_scores sc')->select('sc.assessment_id, sc.student_id, sc.score, sc.is_missing, st.gender')
+        $out    = [];
+        $kktpOf = GradeSheet::kktpResolver((int) $scope['year']);
+        foreach ($db->table('assessment_scores sc')->select('sc.assessment_id, sc.student_id, sc.score, sc.is_missing, st.gender')->select(Remedial::column('sc'), Remedial::ready())
             ->join('students st', 'st.id = sc.student_id')->where('st.deleted_at', null)
             ->whereIn('sc.assessment_id', array_keys($as))->get()->getResultArray() as $s) {
             $a = $as[$s['assessment_id']];
-            if ((int) $s['is_missing'] && ($a['missing_policy'] ?? 'nol') === 'abaikan') {
+            $n = Remedial::normalize($s, $a, $kktpOf($a));
+            if ($n === null) {
                 continue;
             }
-            $score = (int) $s['is_missing'] ? 0.0 : (float) $s['score'] / max(0.01, (float) $a['max_score']) * 100;
+            $score = $n['used'];
             $out[] = [
                 'aid' => (int) $a['id'], 'sid' => (int) $s['student_id'], 'class' => (int) $a['class_group_id'], 'subject' => (int) $a['subject_id'],
                 'date' => (string) $a['assessment_date'], 'semester' => (int) $a['semester_id'], 'score' => min(100.0, $score),

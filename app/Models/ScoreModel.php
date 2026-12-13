@@ -11,5 +11,5 @@ class ScoreModel extends Model
     protected $returnType     = 'array';
     protected $useSoftDeletes = false;
     protected $useTimestamps  = true;
-    protected $allowedFields  = ['assessment_id', 'student_id', 'score', 'notes', 'is_missing'];
+    protected $allowedFields  = ['assessment_id', 'student_id', 'score', 'notes', 'is_missing', 'remedial'];
 }
